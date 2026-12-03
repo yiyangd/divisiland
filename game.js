@@ -30,6 +30,17 @@
   // Block-game PvP feel: jump (hits while falling are critical), sprint (extra knockback), healing pies, hotbar.
   const GRAVITY = 1500, JUMP_V = 430, CRIT_MUL = 1.5, SPRINT_MUL = 1.32, SPRINT_KNOCK = 2.2;
   const PIE_PRICE = 120, PIE_MAX = 3, EAT_TIME = 1.1, PIE_HEAL = 40, PIE_GOLD = 20;
+  // Sky Smash mode: everyone has the Gravity Mace, Gust Charges and a glider. 1 "block" = 50 height units.
+  const SKY = {
+    block: 50, pillarTop: 170,
+    gustSpeed: 760, gustLife: 1.2, gustR: 140, selfLaunch: 1000, gustLaunch: 760, gustPush: 520, gustDmg: 3, gustCd: 0.5,
+    gustBase: 2, gustMax: 8, gustPrice: 60, gustExtraMax: 4,
+    glideFall: 90, glideSpeed: 370, diveSpeed: 420,
+    fallSafe: 5, fallDmg: 6,                                   // landing from more than 5 blocks hurts (not while gliding)
+  };
+  // Gravity Mace damage: 12, plus a smash bonus for every block you fell before the hit
+  // (+16 each for the first 3 blocks, +8 each for the next 5, +4 for every block after that).
+  const smashBonus = blocks => Math.round(16 * Math.min(blocks, 3) + 8 * Math.min(Math.max(blocks - 3, 0), 5) + 4 * Math.max(blocks - 8, 0));
   const RAINBOW = ['#ef4444', '#f97316', '#facc15', '#22c55e', '#3b82f6', '#6366f1', '#a855f7'];
 
   const T = (en, zh) => ({ en, zh });
@@ -64,6 +75,9 @@
     // Fair warning: it glows and shows its aim line before it fires, so moving or dashing dodges it.
     yara: { id: 'yara', name: 'Yara Yara Cannons', price: 0, kind: 'shot', proj: 'ball', oneShot: true, dmg: Infinity, cd: 3.4, charge: 1.1, lock: 0.45, range: 900, speed: 340, life: 2.8, knock: 40, color: '#fb923c',
       blurb: 'One hit knocks out anyone.', dmgLabel: 'K.O.', speedLabel: 'Very slow', reachLabel: 'Ranged' },
+    // Sky Smash mode weapon: damage grows with how far you fell before the hit
+    mace: { id: 'mace', name: 'Gravity Mace', price: 0, kind: 'melee', dmg: 12, cd: 0.65, range: 90, arc: 1.7, knock: 26, color: '#c4b5fd',
+      blurb: 'Hits harder the farther you fall: launch up, then dive onto your rival for a SMASH.', dmgLabel: '12 + fall', speedLabel: 'Medium', reachLabel: 'Medium' },
   };
   const WEAPON_ORDER = ['staff', 'blades', 'bow', 'spear', 'pi', 'cannon', 'shotgun', 'hammer', 'railgun', 'sword', 'minigun', 'rocket'];
 
@@ -167,6 +181,7 @@
     secret: store.get('secret', false),   // the Dude has been unlocked
     diff: store.get('diff', 'normal'),
     real: store.get('real', false),       // true = real AMC 8 contest problems instead of basic-skill rounds
+    mode: store.get('mode', 'classic'),   // 'classic' (all weapons) or 'sky' (Sky Smash: mace, gust charges, glider)
   };
   // Three difficulty levels: they change how the rival fights and how fast it answers in a clash.
   const DIFFS = {
@@ -225,7 +240,7 @@
     clock: 0,
   };
   // yaw = where you look on the arena map (same angle as a fighter's face); pitch = looking up / down (only for the camera)
-  const input = { keys: new Set(), yaw: 0, pitch: 0, down: false, dashQ: false, ultQ: false };
+  const input = { keys: new Set(), yaw: 0, pitch: 0, down: false, dashQ: false, ultQ: false, gustQ: null };
   const MOUSE_SENS = 0.0024, TURN_SPEED = 2.6;
 
   // ------------------------------------------------------------------ canvases: 3D view underneath, HUD on top
@@ -260,7 +275,7 @@
   document.addEventListener('mousemove', e => {
     if (!locked() || S.mode !== 'fight') return;
     input.yaw += e.movementX * MOUSE_SENS;
-    input.pitch = clamp(input.pitch - e.movementY * MOUSE_SENS, -0.55, 0.55);
+    input.pitch = clamp(input.pitch - e.movementY * MOUSE_SENS, -1.35, 1.2);   // look far down to throw a gust at your feet
   });
 
   // ------------------------------------------------------------------ overlays
@@ -310,6 +325,10 @@
     $('diff-list').innerHTML = Object.entries(DIFFS).map(([k, d]) =>
       `<button type="button" class="pick diff" data-diff="${k}" aria-pressed="${k === save.diff}"><strong>${d.label}</strong><small>${esc(d.blurb)}</small></button>`).join('');
     $('in-real').checked = !!save.real;
+    $('mode-list').innerHTML = [
+      ['classic', 'Classic Arena', 'All 12 weapons, bow, pies and hotbar.'],
+      ['sky', 'Sky Smash', 'Gravity Mace, Gust Charges and a glider. Launch up, then dive for a SMASH.'],
+    ].map(([k, t, b]) => `<button type="button" class="pick diff" data-mode="${k}" aria-pressed="${k === save.mode}"><strong>${t}</strong><small>${b}</small></button>`).join('');
 
     $('skin-list').innerHTML = SKINS.map(s => {
       const owned = save.skins.includes(s.id);
@@ -336,6 +355,8 @@
     if (sec) { save.section = sec.dataset.sec; store.set('section', save.section); renderLobby(); return; }
     const riv = e.target.closest('[data-rival]');
     if (riv) { save.rival = riv.dataset.rival; store.set('rival', save.rival); renderLobby(); return; }
+    const md = e.target.closest('[data-mode]');
+    if (md) { save.mode = md.dataset.mode; store.set('mode', save.mode); renderLobby(); return; }
     const df = e.target.closest('[data-diff]');
     if (df) { save.diff = df.dataset.diff; store.set('diff', save.diff); renderLobby(); return; }
     const sk = e.target.closest('[data-skin]');
@@ -405,6 +426,8 @@
     const sec = secById(save.section), rival = withDifficulty(rivalById(save.rival), save.diff);
     S.match = {
       diff: save.diff,
+      mode: save.mode === 'sky' ? 'sky' : 'classic',
+      extraGusts: { p: 0, r: 0 },           // Sky Smash: gust charges bought in the shop for the next round
       pies: { p: 0, r: 0 },                 // Golden Pies (healing), kept until eaten
       sec, rival, round: 0,
       wins: { p: 0, r: 0 },
@@ -638,7 +661,10 @@
     m.rivalLast = { total, first, n: prob.steps.length, avg: time / prob.steps.length };
     // rival shopping: buy the first preferred weapon it can afford, then maybe a shield
     m.rivalBought = null;
-    for (const id of r.prefs) {
+    if (m.mode === 'sky') {                   // Sky Smash: no weapons to buy; extra gust charges instead
+      m.extraGusts.r = 0;
+      while (m.credits.r >= SKY.gustPrice && m.extraGusts.r < 3 && Math.random() < 0.7) { m.credits.r -= SKY.gustPrice; m.extraGusts.r++; }
+    } else for (const id of r.prefs) {
       const w = WEAPONS[id];
       if (!m.owned.r.has(id) && m.credits.r >= w.price) { m.credits.r -= w.price; m.owned.r.add(id); m.rivalBought = id; break; }
     }
@@ -653,6 +679,7 @@
     if (!S.aq || !S.aq.done) return;
     S.mode = 'shop';
     S.match.shield.p = false;
+    S.match.extraGusts.p = 0;
     showOverlay('shop');
     renderShop();
     $('sh-fight').focus({ preventScroll: true });   // Enter starts the fight, but the shop opens at the top
@@ -662,7 +689,18 @@
     const m = S.match;
     $('sh-title').textContent = `Shop · Round ${m.round}`;
     $('sh-credits').textContent = `● ${m.credits.p} credits`;
-    const cards = WEAPON_ORDER.map(id => {
+    const sky = m.mode === 'sky';
+    const firstNow = m.steps.filter(s => s.round === m.round && s.first).length;
+    const gustTotal = Math.min(SKY.gustMax, SKY.gustBase + firstNow + m.extraGusts.p);
+    const cards = sky ? [`<div class="weapon eq">
+        <div class="row"><strong style="color:${WEAPONS.mace.color}">Gravity Mace</strong><button type="button" class="btn" disabled>Equipped</button></div>
+        <div class="muted" style="font-size:13.5px">${esc(WEAPONS.mace.blurb)} Hold the attack button while falling: it smashes the moment you reach your rival.</div>
+        <div class="stats"><span>Damage 12 + fall bonus</span><span>3 blocks: ${12 + smashBonus(3)}</span><span>8 blocks: ${12 + smashBonus(8)}</span></div>
+      </div>`, `<div class="weapon ${m.extraGusts.p ? 'eq' : ''}">
+        <div class="row"><strong style="color:#bae6fd">Gust Charges × ${gustTotal}</strong>
+          <button type="button" class="btn primary" data-buy="gust" ${m.extraGusts.p >= SKY.gustExtraMax || gustTotal >= SKY.gustMax || m.credits.p < SKY.gustPrice ? 'disabled' : ''}>+1 · ● ${SKY.gustPrice}</button></div>
+        <div class="muted" style="font-size:13.5px">You get ${SKY.gustBase} + 1 for every step right first try (${firstNow} this round)${m.extraGusts.p ? ` + ${m.extraGusts.p} bought` : ''}. Right-click or <kbd>G</kbd> throws one where you look; look at your feet (or press <kbd>V</kbd>) to launch yourself up.</div>
+      </div>`] : WEAPON_ORDER.map(id => {
       const w = WEAPONS[id], owned = m.owned.p.has(id), eq = m.equip.p === id;
       const btn = owned
         ? `<button type="button" class="btn ${eq ? '' : 'primary'}" data-buy="${id}" ${eq ? 'disabled' : ''}>${eq ? 'Equipped' : 'Equip'}</button>`
@@ -689,7 +727,7 @@
     const mine = mathTotals(m.steps);
     $('sh-report').innerHTML = `
       <p><b>${esc(r.name)}</b> got ${rl.first} of ${rl.n} steps right first try (about ${rl.avg.toFixed(1)} s each) and earned <b style="color:var(--gold)">${rl.total}</b> credits.
-      ${m.rivalBought ? `Bought the <b>${esc(WEAPONS[m.rivalBought].name)}</b>.` : ''} Fighting with the <b>${esc(WEAPONS[m.equip.r].name)}</b>${m.shield.r ? ' and a shield' : ''}.</p>
+      ${sky ? `Bought ${m.extraGusts.r} extra gust charge${m.extraGusts.r === 1 ? '' : 's'}${m.shield.r ? ' and a shield' : ''}.` : `${m.rivalBought ? `Bought the <b>${esc(WEAPONS[m.rivalBought].name)}</b>.` : ''} Fighting with the <b>${esc(WEAPONS[m.equip.r].name)}</b>${m.shield.r ? ' and a shield' : ''}.`}</p>
       <p>You so far: ${mine.first} of ${mine.n} steps right first try, ${mine.avg.toFixed(1)} s per step. Round wins: you ${m.wins.p} – ${m.wins.r} ${esc(r.name)}.</p>
       <p class="muted">Steps you got right first try this round also pre-charge your finisher (+12% each).</p>`;
     $('sh-fight').textContent = `Fight! · Round ${m.round}`;
@@ -704,6 +742,9 @@
     } else if (id === 'pie') {
       if (m.pies.p >= PIE_MAX || m.credits.p < PIE_PRICE) return;
       m.credits.p -= PIE_PRICE; m.pies.p++; sfx('buy');
+    } else if (id === 'gust') {
+      if (m.extraGusts.p >= SKY.gustExtraMax || m.credits.p < SKY.gustPrice) return;
+      m.credits.p -= SKY.gustPrice; m.extraGusts.p++; sfx('buy');
     } else {
       const w = WEAPONS[id];
       if (!w) return;
@@ -735,11 +776,20 @@
       z: 0, vz: 0,              // height while jumping
       draw: 0, drawGoal: 1,     // bow string pull, 0 … 1
       eatT: 0, sprint: false, sprintCd: 0, combo: 0,
+      // Sky Smash: highest point of the current fall, glider open, gust charges, push from gust bursts
+      peak: 0, glide: false, gusts: 0, gustCd: 0, kvx: 0, kvy: 0, pitch: 0, smashArmed: 0,
     };
   }
 
-  // Hotbar: the weapons you own, in shop order. Switching takes a moment.
-  const hotbar = side => WEAPON_ORDER.filter(id => S.match.owned[side].has(id)).concat(S.match.owned[side].has('yara') ? ['yara'] : []);
+  const isSky = () => !!(S.match && S.match.mode === 'sky');
+  // The floor under a fighter: pillar tops are platforms you can land on.
+  function groundAt(f) {
+    for (const pl of PILLARS) if (Math.hypot(f.x - pl.x, f.y - pl.y) < pl.r + 4 && f.z >= SKY.pillarTop - 12) return SKY.pillarTop;
+    return 0;
+  }
+
+  // Hotbar: the weapons you own, in shop order. Switching takes a moment. Sky Smash: just the mace.
+  const hotbar = side => (isSky() ? ['mace'] : WEAPON_ORDER.filter(id => S.match.owned[side].has(id)).concat(S.match.owned[side].has('yara') ? ['yara'] : []));
   function switchWeapon(f, id) {
     if (!id || f.weapon.id === id || !WEAPONS[id]) return;
     f.weapon = WEAPONS[id];
@@ -759,6 +809,11 @@
     const firstThisRound = m.steps.filter(s => s.round === m.round && s.first).length;
     p.ult = Math.min(60, firstThisRound * 12);
     r.ult = Math.min(60, (m.rivalLast ? m.rivalLast.first : 0) * 12);
+    if (m.mode === 'sky') {                 // everyone fights with the mace; math earns gust charges
+      p.weapon = r.weapon = WEAPONS.mace;
+      p.gusts = Math.min(SKY.gustMax, SKY.gustBase + firstThisRound + m.extraGusts.p);
+      r.gusts = Math.min(SKY.gustMax, SKY.gustBase + (m.rivalLast ? m.rivalLast.first : 0) + m.extraGusts.r);
+    }
     S.f = { p, r, proj: [], fx: [], nums: [], parts: [], unis: [], time: ROUND_TIME, intro: 1.7, over: null, shake: 0 };
     input.down = false; input.dashQ = false; input.ultQ = false;
     input.yaw = 0; input.pitch = 0;          // you start facing your rival
@@ -779,10 +834,13 @@
       my: cy * fwd + cx * side,
       aim: input.yaw,
       attack: input.down || k.has('j'),
-      dash: input.dashQ, ult: input.ultQ, jump: input.jumpQ || k.has(' '), eat: input.eatQ,
+      dash: input.dashQ, ult: input.ultQ, jump: input.jumpQ || k.has(' '), jumpPress: input.jumpQ, eat: input.eatQ,
       sprint: fwd > 0 && (k.has('shift') || input.sprintW),
+      // Sky Smash: right-click / G throws a gust where you look; looking far down (or V) launches you up
+      gust: input.gustQ, pitch: input.pitch,
     };
-    input.dashQ = false; input.ultQ = false; input.jumpQ = false; input.eatQ = false;
+    if (c.gust === 'aim' && input.pitch < -0.9) c.gust = 'self';
+    input.dashQ = false; input.ultQ = false; input.jumpQ = false; input.eatQ = false; input.gustQ = null;
     return c;
   }
 
@@ -870,8 +928,67 @@
     return c;
   }
 
+  // Rival brain for Sky Smash: launch up with a gust, get above you, then dive for a mace smash.
+  // On defense it dodges or blows you away with a gust when you dive at it.
+  function aiCtrlSky(f, o, dt) {
+    const P = f.ai;
+    const st = f.st || (f.st = { strafe: 1, strafeT: 1, launchT: 1 + Math.random(), dodged: false, gustT: 0 });
+    const dx = o.x - f.x, dy = o.y - f.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, ang = Math.atan2(dy, dx);
+    const gz = groundAt(f), onGround = f.z <= gz + 0.5 && f.vz <= 0;
+    const c = { mx: 0, my: 0, aim: ang, attack: false, dash: false, ult: false, dashDir: null, jump: false, jumpPress: false, gust: null, pitch: 0, sprint: false, eat: false };
+    st.launchT -= dt; st.gustT -= dt; st.strafeT -= dt;
+    if (st.strafeT <= 0) { st.strafe = Math.random() < 0.5 ? 1 : -1; st.strafeT = 1 + Math.random() * 2; }
+
+    // defense: you are diving at it from above
+    const diving = o.z - f.z > 90 && o.vz < -150 && d < 180;
+    if (diving && !st.dodged) {
+      st.dodged = true;
+      const roll = Math.random();
+      if (roll < P.dodge + 0.15) { c.dash = true; c.dashDir = ang + (Math.random() < 0.5 ? 1.6 : -1.6); }
+      else if (f.gusts > 0 && roll < P.dodge + 0.55) c.gust = 'aim';            // blow the attacker away
+    }
+    if (!diving) st.dodged = false;
+
+    if (onGround) {
+      const want = 70;
+      const radial = d > want + 15 ? 1 : d < want - 25 ? -0.6 : 0;
+      c.mx = ux * radial - uy * st.strafe * 0.5; c.my = uy * radial + ux * st.strafe * 0.5;
+      c.sprint = d > 250;
+      // launch up for a smash when close enough and a gust is ready
+      // launch up for a smash when close enough and a gust is ready (calmer rivals wait longer between launches)
+      if (f.gusts > 0 && f.gustCd <= 0 && st.launchT <= 0 && d < 240 && Math.random() < P.aggro * 1.2 * dt) {
+        c.gust = 'self'; st.launchT = (2.5 + Math.random() * 2) / Math.max(0.4, P.aggro);
+      }
+      if (d <= f.weapon.range + o.r - 4 && Math.abs(angDiff(f.face, ang)) < f.weapon.arc / 2 && f.atkCd <= 0 && Math.random() < 4 * dt / Math.max(0.1, P.react)) c.attack = true;
+    } else {
+      // in the air: steer toward where it last SAW you (updated after its reaction time, with some aiming error),
+      // then hold attack to smash on the way down. Moving sideways makes it miss.
+      st.tgtT = (st.tgtT || 0) - dt;
+      if (st.tgtT <= 0 || st.tx == null) {
+        st.tgtT = P.react + 0.12;
+        const err = P.aimErr * 150;
+        st.tx = o.x + (Math.random() - 0.5) * err; st.ty = o.y + (Math.random() - 0.5) * err;
+      }
+      const tx = st.tx - f.x, ty = st.ty - f.y, td = Math.hypot(tx, ty) || 1, lead = Math.min(1, td / 120);
+      c.mx = tx / td * lead; c.my = ty / td * lead;
+      if (f.vz < 0 && f.z - o.z > 30 && d < 130) c.attack = true;
+      if (f.vz < -50 && f.z > gz + 160 && d > 260 && !f.glide) c.jumpPress = true;   // open the glider to cover distance
+      if (f.glide) { c.pitch = d < 280 ? -0.8 : -0.15; if (d < 90) c.jumpPress = true; }   // dive in, close it on top of you
+      // aggressive rivals throw a second gust at the top of the jump to go even higher (bigger smash)
+      if (P.aggro > 0.75 && f.gusts > 1 && f.gustCd <= 0 && f.vz < 80 && f.vz > -80 && f.z < 420 && Math.random() < P.aggro * 0.8 * dt * 10) c.gust = 'self';
+    }
+    if (onGround) st.tx = null;
+    if (S.match.pies.r > 0 && f.hp < f.max * 0.4 && d > 260 && onGround && f.eatT <= 0) c.eat = true;
+    if (f.ult >= 100 && d < ULT_R - 30 && Math.abs(o.z - f.z) < 100) c.ult = true;
+    // walls
+    if (f.x < AR.x + 60) c.mx += 1; if (f.x > AR.x + AR.w - 60) c.mx -= 1;
+    if (f.y < AR.y + 60) c.my += 1; if (f.y > AR.y + AR.h - 60) c.my -= 1;
+    return c;
+  }
+
   function collide(f) {
     for (const pl of PILLARS) {
+      if ((f.z || 0) >= SKY.pillarTop - 12) continue;        // above a pillar: you fly over it (or stand on it)
       const dx = f.x - pl.x, dy = f.y - pl.y, d = Math.hypot(dx, dy) || 1, min = pl.r + f.r;
       if (d < min) { f.x = pl.x + dx / d * min; f.y = pl.y + dy / d * min; }
     }
@@ -894,11 +1011,26 @@
     for (const t of f.trail) t.a -= dt * 2.5;
     f.trail = f.trail.filter(t => t.a > 0);
 
-    // jumping: height z with gravity
-    if (c.jump && f.z <= 0 && f.vz <= 0 && f.ultT <= 0 && f.eatT <= 0) { f.vz = JUMP_V; sfx('dash'); }
-    if (f.z > 0 || f.vz > 0) {
-      f.vz -= GRAVITY * dt; f.z += f.vz * dt;
-      if (f.z <= 0) { f.z = 0; f.vz = 0; }
+    // height: gravity pulls you down to the floor or onto a pillar top
+    const sky = isSky(), gz = groundAt(f), onGround = f.z <= gz + 0.5 && f.vz <= 0;
+    f.gustCd -= dt;
+    if (sky && c.jumpPress && !onGround && f.z > gz + 40) { f.glide = !f.glide; sfx('dash'); }   // Space in the air: open / close the glider
+    if (c.jump && onGround && f.ultT <= 0 && f.eatT <= 0) { f.vz = JUMP_V; f.peak = f.z; sfx('dash'); }
+    if (f.z > gz || f.vz > 0) {
+      if (f.glide) {                     // gliding: fall slowly; look down to dive faster
+        const pitch = f.ai ? (c.pitch || 0) : input.pitch;
+        const target = -SKY.glideFall + Math.min(0, pitch) * 700;
+        f.vz += (target - f.vz) * Math.min(1, dt * 4);
+      } else f.vz -= GRAVITY * dt;
+      f.z += f.vz * dt;
+      if (f.vz > 0) f.peak = Math.max(f.peak, f.z);
+      if (f.z <= gz) land(f, gz);
+    } else { f.z = gz; f.peak = gz; }
+    // push from gust bursts fades out
+    if (f.kvx || f.kvy) {
+      f.x += f.kvx * dt; f.y += f.kvy * dt;
+      const k = Math.exp(-3 * dt); f.kvx *= k; f.kvy *= k;
+      if (Math.abs(f.kvx) + Math.abs(f.kvy) < 5) { f.kvx = 0; f.kvy = 0; }
     }
 
     const aimLocked = f.aimT > 0 && f.aimT < (f.weapon.lock || 0);   // the aim stops following you just before the shot
@@ -927,7 +1059,14 @@
 
     f.sprint = !!c.sprint && f.sprintCd <= 0 && f.eatT <= 0 && f.draw <= 0;
     if (c.dash && f.dashCd <= 0) startDash(f, c);
-    if (f.dashT > 0) {
+    // Sky Smash: throw a gust charge (at your feet = launch yourself up)
+    if (sky && c.gust && f.gusts > 0 && f.gustCd <= 0 && f.eatT <= 0) throwGust(f, o, c);
+    if (f.glide && f.dashT <= 0) {       // gliding: you fly where you look
+      const pitch = f.ai ? (c.pitch || 0) : input.pitch;
+      const sp = SKY.glideSpeed + Math.max(0, -pitch) * SKY.diveSpeed;
+      f.x += Math.cos(f.face) * sp * dt; f.y += Math.sin(f.face) * sp * dt;
+      f.moving = true;
+    } else if (f.dashT > 0) {
       f.dashT -= dt;
       f.x += f.dashDx * DASH_SPEED * dt; f.y += f.dashDy * DASH_SPEED * dt;
       f.trail.push({ x: f.x, y: f.y, face: f.face, a: 0.45 });
@@ -936,7 +1075,8 @@
       const l = Math.hypot(mx, my);
       if (l > 0) { mx /= l; my /= l; }
       const sp = (f.ai ? f.ai.speed : PLAYER_SPEED) * (f.swing > 0 ? 0.7 : 1) * (f.aimT > 0 ? 0.35 : 1)
-        * (f.sprint ? SPRINT_MUL : 1) * (f.eatT > 0 ? 0.4 : 1) * (f.draw > 0 ? 0.55 : 1);
+        * (f.sprint ? SPRINT_MUL : 1) * (f.eatT > 0 ? 0.4 : 1) * (f.draw > 0 ? 0.55 : 1)
+        * (sky && f.z > groundAt(f) + 0.5 ? 0.55 : 1);   // Sky Smash: less control in the air (gliding is different)
       f.x += mx * sp * dt; f.y += my * sp * dt;
       f.moving = l > 0;
     }
@@ -949,6 +1089,13 @@
     }
     if (f.eatT > 0) return;
     const w = f.weapon;
+    // Gravity Mace: hold attack while falling and it smashes the moment you reach your rival
+    if (w.id === 'mace' && f.vz < -120 && f.z > groundAt(f) + 15 && c.attack) f.smashArmed = 0.45;
+    if (f.smashArmed > 0) {
+      f.smashArmed -= dt;
+      if (maceHit(f, o, true)) f.smashArmed = 0;
+      return;
+    }
     if (w.bow) {                       // hold to pull the string, let go to shoot
       if (c.attack && f.atkCd <= 0 && f.dashT <= 0) {
         if (f.draw <= 0) f.drawGoal = f.ai ? 0.55 + Math.random() * 0.45 : 1;
@@ -970,6 +1117,57 @@
     f.atkCd = w.cd * (f.ai ? f.ai.cdMul : 1);
     f.swing = 0.15; f.swingMax = 0.15;
     sfx('shot');
+  }
+
+  // Touching down. A long fall without the glider hurts (a mace smash or a gust resets your fall).
+  function land(f, gz) {
+    const blocks = (f.peak - gz) / SKY.block;
+    f.z = gz; f.vz = 0;
+    if (isSky() && !f.glide && blocks > SKY.fallSafe && S.f && !S.f.over) {
+      const dmg = Math.round((blocks - SKY.fallSafe) * SKY.fallDmg);
+      f.hp = Math.max(0, f.hp - dmg); f.flash = 0.12;
+      addNum(f, `Fall −${dmg}`, '#fca5a5', 6); sfx('hit');
+      if (f.hp <= 0) {
+        if (f.totem) revive(f);
+        else finishRound(f.side === 'p' ? 'r' : 'p', 'ko');
+      }
+    }
+    f.peak = gz; f.glide = false;
+  }
+
+  function throwGust(f, o, c) {
+    f.gusts--; f.gustCd = SKY.gustCd;
+    sfx('dash');
+    if (c.gust === 'self') { burst(f.x, f.y, f.z, f, true); return; }
+    // fly where you look; the rival aims at you
+    let dx, dy, dh;
+    if (f.ai) { dx = o.x - f.x; dy = o.y - f.y; dh = (o.z + 50) - (f.z + 60); }
+    else { const p = input.pitch; dx = Math.cos(f.face) * Math.cos(p); dy = Math.sin(f.face) * Math.cos(p); dh = Math.sin(p); }
+    const l = Math.hypot(dx, dy, dh) || 1;
+    S.f.proj.push({ kind: 'gust', x: f.x + dx / l * 30, y: f.y + dy / l * 30, h: f.z + 60, vx: dx / l * SKY.gustSpeed, vy: dy / l * SKY.gustSpeed, vh: dh / l * SKY.gustSpeed,
+      owner: f, dmg: SKY.gustDmg, life: SKY.gustLife, spin: 0 });
+  }
+
+  // A gust charge bursts: everyone close is thrown up and away. Thrown at your own feet, it launches you straight up.
+  function burst(x, y, h, owner, self) {
+    const F = S.f;
+    F.fx.push({ type: 'burst', x, y, h, r: 10, max: SKY.gustR, t: 0.45, life: 0.45, color: '#e0f2fe' });
+    for (let i = 0; i < 16; i++) spark(x, y, h + 10, (Math.random() - 0.5) * 300, (Math.random() - 0.5) * 300, 150 + Math.random() * 300, 0.45, i % 2 ? '#bae6fd' : '#f8fafc');
+    for (const f of [F.p, F.r]) {
+      const d3 = Math.hypot(f.x - x, f.y - y, (f.z + 50) - h);
+      if (d3 > SKY.gustR + 20) continue;
+      const k = 1 - Math.min(1, d3 / (SKY.gustR + 20));
+      if (self && f === owner) f.vz = Math.max(f.vz, 0) + SKY.selfLaunch;      // your own launch is always full strength
+      else {
+        f.vz = Math.max(f.vz, 0) + SKY.gustLaunch * (0.4 + 0.6 * k);
+        const dh = Math.hypot(f.x - x, f.y - y) || 1;
+        f.kvx += (f.x - x) / dh * SKY.gustPush * k; f.kvy += (f.y - y) / dh * SKY.gustPush * k;
+      }
+      f.peak = f.z; f.glide = false;
+      if (f !== owner) hit(f, SKY.gustDmg, owner, 0, 0, 0);
+    }
+    F.shake = Math.min(10, F.shake + 3);
+    sfx('blast');
   }
 
   function startDash(f, c) {
@@ -1020,8 +1218,31 @@
     sfx('boom');
   }
 
+  // Gravity Mace. Returns true when it reached the rival (hit or dodged), so an armed smash is used up.
+  function maceHit(f, o, armed) {
+    const w = f.weapon, dx = o.x - f.x, dy = o.y - f.y, d = Math.hypot(dx, dy) || 1, dz = f.z - o.z;
+    if (d > w.range + o.r + (armed ? 25 : 0) || dz < -70 || dz > 140) return false;
+    if (!(armed && dz > 40) && Math.abs(angDiff(Math.atan2(dy, dx), f.swingDir)) > w.arc / 2 + Math.atan2(o.r, d)) return false;
+    const blocks = f.vz < 0 ? Math.max(0, (f.peak - f.z) / SKY.block) : 0;
+    const bonus = blocks >= 1 ? smashBonus(blocks) : 0;
+    const dmg = Math.round((w.dmg + bonus) * (f.ai ? f.ai.power : 1));
+    if (armed) { f.swing = SWING_T; f.swingMax = SWING_T; f.swingDir = Math.atan2(dy, dx); f.atkCd = w.cd; }
+    const landed = hit(o, dmg, f, dx / d, dy / d, w.knock + bonus * 0.4);
+    if (landed && bonus > 0) {           // SMASH: big hit, shockwave, you bounce off and your fall is used up
+      addNum(o, `SMASH! ${dmg}`, '#c4b5fd', 34);
+      S.f.fx.push({ type: 'ring', x: o.x, y: o.y, r: 10, max: 120 + blocks * 8, t: 0.5, life: 0.5, color: '#a78bfa' });
+      for (let i = 0; i < 22; i++) spark(o.x, o.y, o.z + 40, (Math.random() - 0.5) * 420, (Math.random() - 0.5) * 420, Math.random() * 380, 0.55, i % 2 ? '#c4b5fd' : '#f5f3ff');
+      S.f.shake = 14; sfx('blast');
+      if (o.z > groundAt(o) + 1) o.vz = Math.min(o.vz, -350);   // knocked out of the air
+    }
+    if (bonus > 0) { f.vz = 320; f.peak = f.z; f.glide = false; }
+    return true;
+  }
+
   function meleeHit(f, o) {
     const w = f.weapon, dx = o.x - f.x, dy = o.y - f.y, d = Math.hypot(dx, dy) || 1;
+    if (w.id === 'mace') { maceHit(f, o, false); return; }
+    if (isSky() && Math.abs(f.z - o.z) > 110) return;     // too far above or below
     if (d > w.range + o.r) return;
     const tol = w.arc / 2 + Math.atan2(o.r, d);
     if (Math.abs(angDiff(Math.atan2(dy, dx), f.swingDir)) > tol) return;
@@ -1059,7 +1280,7 @@
     target.hp = Math.max(0, target.hp - d);
     target.flash = 0.12;
     target.x += nx * knock; target.y += ny * knock; collide(target);
-    if (target.z <= 0) target.vz = Math.max(target.vz, 120 + knock * 2);   // knockback pops them up a little
+    if (target.z <= groundAt(target) + 0.5) target.vz = Math.max(target.vz, 120 + knock * 2);   // knockback pops them up a little
     src.combo++; target.combo = 0;
     src.ult = Math.min(100, src.ult + d * ULT_GAIN_DEAL);
     target.ult = Math.min(100, target.ult + d * ULT_GAIN_TAKE);
@@ -1124,7 +1345,7 @@
     F.shake = 12;
     sfx('blast');
     const dx = o.x - f.x, dy = o.y - f.y, d = Math.hypot(dx, dy) || 1;
-    if (d <= ULT_R + o.r) hit(o, Math.round(ULT_DMG * (f.ai ? f.ai.power : 1)), f, dx / d, dy / d, 70);
+    if (d <= ULT_R + o.r && Math.abs(o.z - f.z) < 160) hit(o, Math.round(ULT_DMG * (f.ai ? f.ai.power : 1)), f, dx / d, dy / d, 70);
     f.ult = 0;
   }
 
@@ -1148,6 +1369,15 @@
     const F = S.f;
     for (const p of F.proj) {
       p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; p.spin += dt * 14;
+      if (p.kind === 'gust') {               // gust charges fly in 3D and burst on whatever they touch
+        p.h += p.vh * dt;
+        const target = p.owner === F.p ? F.r : F.p;
+        let pop = p.life <= 0 || p.h <= 0 || p.x < AR.x || p.x > AR.x + AR.w || p.y < AR.y || p.y > AR.y + AR.h;
+        for (const pl of PILLARS) if (p.h < SKY.pillarTop && Math.hypot(p.x - pl.x, p.y - pl.y) < pl.r + 8) pop = true;
+        if (Math.hypot(p.x - target.x, p.y - target.y, p.h - (target.z + 50)) < target.r + 30) pop = true;
+        if (pop) { p.dead = true; burst(p.x, p.y, Math.max(0, p.h), p.owner, false); }
+        continue;
+      }
       const pr = PROJ_R[p.kind] || 7, big = p.kind === 'ball';
       if (p.trail) { p.trail.push({ x: p.x, y: p.y }); if (p.trail.length > 12) p.trail.shift(); }
       let dead = p.life <= 0 || p.x < AR.x || p.x > AR.x + AR.w || p.y < AR.y || p.y > AR.y + AR.h;
@@ -1207,7 +1437,7 @@
       finishRound(pp > rr ? 'p' : rr > pp ? 'r' : null, 'time');
       return;
     }
-    const pc = playerCtrl(dt), rc = aiCtrl(F.r, F.p, dt);
+    const pc = playerCtrl(dt), rc = isSky() ? aiCtrlSky(F.r, F.p, dt) : aiCtrl(F.r, F.p, dt);
     stepFighter(F.p, F.r, pc, dt);
     if (S.mode !== 'fight' || F.over) return;
     stepFighter(F.r, F.p, rc, dt);
@@ -1410,6 +1640,10 @@
       if ((k === 'q' || k === 'k') && !e.repeat) input.dashQ = true;
       if (k === 'r' && !e.repeat) input.eatQ = true;
       if ((k === 'f' || k === 'e' || k === 'l') && !e.repeat) input.ultQ = true;
+      if (isSky() && !e.repeat) {          // Sky Smash: G throws a gust where you look, V launches you straight up
+        if (k === 'g') input.gustQ = 'aim';
+        if (k === 'v') input.gustQ = 'self';
+      }
       if (/^[1-9]$/.test(k) && S.f) switchWeapon(S.f.p, hotbar('p')[Number(k) - 1]);
       if (k === 'escape' || k === 'p') pause();
       return;
@@ -1439,7 +1673,8 @@
   hud.addEventListener('pointerdown', e => {
     if (S.mode !== 'fight') return;
     if (!locked()) requestLock();
-    if (e.button === 2) input.ultQ = true; else if (e.button === 0) input.down = true;
+    if (e.button === 2) { if (isSky()) input.gustQ = 'aim'; else input.ultQ = true; }   // Sky Smash: right-click = gust charge
+    else if (e.button === 0) input.down = true;
   });
   window.addEventListener('pointerup', e => { if (e.button === 0) input.down = false; });
   hud.addEventListener('contextmenu', e => e.preventDefault());
@@ -1561,7 +1796,9 @@
       c.beginPath(); c.arc(W / 2 + 40 + i * 16, 46, 6, 0, Math.PI * 2); c.fill();
     }
     c.textAlign = 'left'; c.font = '600 12px system-ui, sans-serif'; c.fillStyle = 'rgba(203,213,225,.8)';
-    c.fillText('Mouse look · WASD move · Space jump · Shift sprint · Q dash · click attack · 1–9 weapons · R eat · F finisher · Esc pause', 16, 100);
+    c.fillText(isSky()
+      ? 'Mouse look · WASD move · right-click / G gust · look down or V = launch up · Space in air = glider · hold click while falling = SMASH · Q dash · R eat · F finisher'
+      : 'Mouse look · WASD move · Space jump · Shift sprint · Q dash · click attack · 1–9 weapons · R eat · F finisher · Esc pause', 16, 100);
   }
 
   function banner(c, big, small, color) {
@@ -1767,6 +2004,47 @@
     }
   }
 
+  // Sky Smash HUD: gust charges, height, the smash you would deal right now, glider, incoming smash
+  function skyHud(c, F) {
+    const p = F.p, r = F.r, gz = groundAt(p), up = (p.z - gz) / SKY.block;
+    c.textAlign = 'left'; c.textBaseline = 'middle';
+    c.font = '800 16px system-ui, sans-serif'; c.fillStyle = '#bae6fd'; c.strokeStyle = 'rgba(0,0,0,.6)'; c.lineWidth = 3;
+    const g = `💨 Gust charges × ${p.gusts}${p.gustCd > 0 ? ' (…)' : ''}`;
+    c.strokeText(g, 24, H - 120); c.fillText(g, 24, H - 120);
+    c.font = '600 12px system-ui, sans-serif'; c.fillStyle = 'rgba(203,213,225,.85)';
+    c.fillText('right-click / G: throw · look down or V: launch up', 24, H - 100);
+    c.textAlign = 'center';
+    if (up > 0.3) {
+      c.font = '800 15px system-ui, sans-serif'; c.fillStyle = '#e0e7ff';
+      const h = `↑ ${up.toFixed(1)} blocks up`;
+      c.strokeText(h, W / 2, H / 2 + 46); c.fillText(h, W / 2, H / 2 + 46);
+    }
+    const fall = p.vz < 0 ? Math.max(0, (p.peak - p.z) / SKY.block) : 0;
+    if (fall >= 1) {                     // live smash damage: teaches how height turns into damage
+      const dmg = 12 + smashBonus(fall);
+      c.font = '900 26px system-ui, sans-serif'; c.fillStyle = dmg >= 80 ? '#f0abfc' : '#c4b5fd';
+      const s = `SMASH ${dmg}  (fell ${fall.toFixed(1)} blocks)`;
+      c.strokeText(s, W / 2, H / 2 + 76); c.fillText(s, W / 2, H / 2 + 76);
+      if (p.vz < -650) {                 // speed lines while diving
+        c.strokeStyle = 'rgba(255,255,255,.25)'; c.lineWidth = 2;
+        for (let i = 0; i < 14; i++) {
+          const a = (i / 14) * Math.PI * 2 + S.clock * 3, r1 = 260 + (i % 3) * 30;
+          c.beginPath(); c.moveTo(W / 2 + Math.cos(a) * r1, H / 2 + Math.sin(a) * r1 * 0.6); c.lineTo(W / 2 + Math.cos(a) * (r1 + 90), H / 2 + Math.sin(a) * (r1 + 90) * 0.6); c.stroke();
+        }
+      }
+    }
+    if (p.glide) {
+      c.font = '800 16px system-ui, sans-serif'; c.fillStyle = '#a7f3d0';
+      c.strokeText('GLIDING · look down to dive · Space to close', W / 2, 130); c.fillText('GLIDING · look down to dive · Space to close', W / 2, 130);
+    }
+    // the rival is diving at you
+    if (r.z - p.z > 90 && r.vz < -150 && Math.hypot(r.x - p.x, r.y - p.y) < 220) {
+      vignette(c, `rgba(167,139,250,${0.3 + 0.2 * Math.sin(S.clock * 20)})`);
+      c.font = '900 26px system-ui, sans-serif'; c.fillStyle = '#ddd6fe';
+      c.strokeText('⚠ SMASH INCOMING: dodge (Q) or gust them!', W / 2, H / 2 - 90); c.fillText('⚠ SMASH INCOMING: dodge (Q) or gust them!', W / 2, H / 2 - 90);
+    }
+  }
+
   function draw() {
     const F = S.f;
     const fightView = !!F && ['fight', 'clash', 'paused', 'frozen-test'].includes(S.mode);
@@ -1787,7 +2065,7 @@
     }
     if (!fightView) return;
     drawWorldFx(c, F);
-    if (!F.over) { warnings(c, F); crosshair(c, F); rivalArrow(c, F); weaponPanel(c, F); }
+    if (!F.over) { warnings(c, F); crosshair(c, F); rivalArrow(c, F); weaponPanel(c, F); if (isSky()) skyHud(c, F); }
     drawHud(c);
     minimap(c, F);
     if (F.intro > 0) banner(c, F.intro > 0.55 ? `ROUND ${S.match.round}` : 'FIGHT!', F.intro > 0.55 ? `${WEAPONS[S.match.equip.p].name} vs ${WEAPONS[S.match.equip.r].name}` : '', '#fff');

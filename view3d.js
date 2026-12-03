@@ -193,6 +193,14 @@
       add(rod(9, 64, std(0x14532d)), 18);
       const tip = new T3.Mesh(new T3.ConeGeometry(8, 16, 12), std(0xfb923c)); tip.rotation.z = -Math.PI / 2; add(tip, 56);
       add(box(10, 14, 8, iron), 4, -10, 0);
+    } else if (id === 'mace') {                 // Gravity Mace: short handle, heavy spiked head with a purple glow
+      add(rod(3, 54, wood), 20);
+      add(box(22, 22, 22, std(0x52525b, { metalness: 0.7, roughness: 0.35 })), 52);
+      for (const [y, z] of [[13, 0], [-13, 0], [0, 13], [0, -13]]) {
+        const sp = new T3.Mesh(new T3.ConeGeometry(4, 10, 6), std(0xd4d4d8, { metalness: 0.8 }));
+        sp.position.set(52, y, z); sp.rotation.set(z ? Math.sign(z) * Math.PI / 2 : 0, 0, y < 0 ? Math.PI : 0); w.add(sp);
+      }
+      add(new T3.Mesh(new T3.SphereGeometry(7, 12, 10), glow(0xa78bfa, 1.4)), 64);
     } else if (id === 'yara') {
       for (const s of [-1, 1]) {
         add(rod(7, 52, iron), 24, 0, 15 * s);
@@ -270,6 +278,14 @@
     m.ultRing = new T3.Mesh(new T3.RingGeometry(C.ULT_R - 4, C.ULT_R, 64), flat(0xfde047, 0.7)); m.ultRing.rotation.x = -Math.PI / 2; m.ultRing.position.y = 2; g.add(m.ultRing);
     m.ultDisc = new T3.Mesh(new T3.CircleGeometry(1, 48), flat(0xfde047, 0.15)); m.ultDisc.rotation.x = -Math.PI / 2; m.ultDisc.position.y = 1.5; g.add(m.ultDisc);
     m.totem = buildTotem(); m.totem.scale.setScalar(0.42); m.totem.position.set(0, 116, 0); inner.add(m.totem);
+    // glider wings on the back, shown while gliding (Sky Smash)
+    m.wings = new T3.Group();
+    const wingMat = new T3.MeshStandardMaterial({ color: 0xc4b5fd, emissive: new T3.Color(0x7c3aed), emissiveIntensity: 0.35, transparent: true, opacity: 0.85, side: T3.DoubleSide });
+    for (const s of [-1, 1]) {
+      const wing = new T3.Mesh(new T3.BoxGeometry(34, 2, 70), wingMat);
+      wing.position.set(-14, 70, s * 45); wing.rotation.x = s * 0.25; m.wings.add(wing);
+    }
+    m.wings.visible = false; inner.add(m.wings);
     scene.add(g);
     return m;
   }
@@ -323,6 +339,8 @@
     if (charging) { const k = 1 - f.ultT / C.ULT_WIND; m.ultDisc.scale.setScalar(Math.max(1, C.ULT_R * k)); }
     if (m.sector) { m.sector.visible = f.side === 'r' && f.swing > 0; m.sector.material.opacity = 0.25 * Math.max(0, f.swing / f.swingMax); }
     m.totem.visible = !!f.totem;
+    m.wings.visible = !!f.glide;
+    m.inner.rotation.z = f.glide ? -0.5 : 0;      // lean forward while gliding
   }
 
   // ---------------------------------------------------------------- projectiles and effects
@@ -355,6 +373,9 @@
       const b = new T3.Mesh(new T3.CylinderGeometry(5, 5, 30, 10), std(0xe5e7eb)); b.rotation.z = -Math.PI / 2; g.add(b);
       const t = new T3.Mesh(new T3.ConeGeometry(5, 12, 10), std(0xef4444)); t.rotation.z = -Math.PI / 2; t.position.x = 21; g.add(t);
       const fire = new T3.Mesh(new T3.SphereGeometry(7, 10, 8), flat(0xfb923c, 0.85)); fire.position.x = -18; g.add(fire);
+    } else if (p.kind === 'gust') {             // a swirling ball of wind
+      g.add(new T3.Mesh(new T3.SphereGeometry(10, 14, 10), flat(0xe0f2fe, 0.75)));
+      for (const r of [0, 1]) { const ring = new T3.Mesh(new T3.TorusGeometry(14, 1.6, 6, 24), flat(0xbae6fd, 0.9)); ring.rotation.x = r ? Math.PI / 2 : 0; g.add(ring); }
     }
     return g;
   }
@@ -365,8 +386,9 @@
     for (const p of F.proj) {
       let m = projMeshes.get(p);
       if (!m) { m = makeProjMesh(p); scene.add(m); projMeshes.set(p, m); }
-      m.position.set(p.x, CHEST, p.y);
-      if (p.kind === 'die') m.rotation.set(p.spin, p.spin * 0.7, 0);
+      m.position.set(p.x, p.h != null ? p.h : CHEST, p.y);
+      if (p.kind === 'gust') m.rotation.set(p.spin, p.spin * 1.3, 0);
+      else if (p.kind === 'die') m.rotation.set(p.spin, p.spin * 0.7, 0);
       else m.rotation.y = -Math.atan2(p.vy, p.vx);
     }
   }
@@ -375,6 +397,10 @@
     if (e.type === 'ring') {
       const m = new T3.Mesh(new T3.RingGeometry(0.88, 1, 56), flat(new T3.Color(e.color).getHex(), 0.8));
       m.rotation.x = -Math.PI / 2; m.position.set(e.x, 3, e.y); return m;
+    }
+    if (e.type === 'burst') {         // gust charge burst: a puff of wind in the air
+      const m = new T3.Mesh(new T3.SphereGeometry(1, 18, 12), new T3.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.5, depthWrite: false, wireframe: true }));
+      m.position.set(e.x, e.h, e.y); return m;
     }
     if (e.type === 'rainbow') {       // a real rainbow arching over whoever got knocked out
       const g = new T3.Group();
@@ -397,6 +423,7 @@
       if (!m) continue;
       const k = e.t / e.life;
       if (e.type === 'ring') { m.scale.setScalar(Math.max(1, e.r)); m.material.opacity = 0.8 * k; }
+      else if (e.type === 'burst') { m.scale.setScalar(Math.max(1, e.r)); m.material.opacity = 0.55 * k; m.rotation.y += 0.2; }
       else if (e.type === 'rainbow') {
         m.scale.setScalar(Math.min(1, (1 - k) * 3) + 0.001);
         m.lookAt(camera.position.x, 0, camera.position.z);

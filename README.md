@@ -38,6 +38,18 @@ Run it: serve the folder (`python -m http.server 4182 --directory amc8-math-aren
 
 **Rivals:** they don't really solve problems. Their credits and clash speed are rolled from their profile, scaled by difficulty. They shop from their own wish lists (one weapon per round, maybe a shield and pies). In a fight they switch to their best ranged weapon when far and their best melee weapon up close. They also jump in for crits, sprint to close the gap, and eat pies when low and safe.
 
+## Sky Smash mode
+
+Pick **Sky Smash** under "Game mode" in the lobby. Same armory, clash and rivals, but an aerial mace fight (our own names for the mace / wind charge / glider style of block-game PvP):
+
+- **Gravity Mace** (everyone's only weapon): 12 damage, plus a smash bonus for every block (50 units) you fell before the hit: +16 per block for the first 3, +8 per block for the next 5, +4 per block after that. So 3 blocks = 60 and 8 blocks = 100. **Hold the attack button while falling** and it smashes the moment you reach your rival. A smash bounces you up and uses up your fall, so there's no fall damage.
+- **Gust Charges**: right-click or `G` throws one where you look. It bursts on contact, throwing everyone nearby up and away (3 damage). Look straight down, or press `V`, to burst it at your feet and launch yourself about 6.5 blocks up. Throw a second one at the top of the jump to go higher. Cooldown 0.5 s. You get 2 per round, +1 for every armory step right on the first try, and up to 4 more from the shop (60 credits each), with a maximum of 8.
+- **Glider**: press `Space` in the air to open or close it. You fall slowly and fly where you look; look down to dive faster.
+- **Falls** of more than 5 blocks cost 6 per extra block, unless you're gliding or you smash. **Pillar tops are platforms** (3.4 blocks up).
+- Movement in the air is slower (except when gliding), so moving sideways or dashing dodges a smash. A warning shows when someone dives at you.
+- **Rivals** launch with gusts, steer above you, and dive to smash. They aim at where they last saw you, with a delay and an error that depend on the rival and difficulty. Blitz and Sigma also chain two gusts. They dodge or gust you away when you dive at them.
+- **Balance (scripted test player that launches, smashes and dodges):** it beats Pip 7 of 7, Nova on Easy 3 of 3, Blitz 2 of 5, Sigma 1 of 5 on Normal and 0 of 4 on Hard. Rounds are fast: 5–10 s.
+
 ## Secret boss: The Dude
 
 - **How to unlock:** win a match against each of Pip, Nova, Blitz and Sigma (any difficulty). Then click the glowing tiki totem at the bottom-right corner of the lobby.
