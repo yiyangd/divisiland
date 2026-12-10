@@ -641,7 +641,7 @@
   // No guessing: a wrong answer does not get a second pick on the same question. You see why it was wrong and the
   // right answer, then (once per round) practise PRACTICE_N of the easiest questions of that skill, then get a fresh
   // question of the same kind for a few credits (basic skills; a real AMC step moves on, since it can't be remade).
-  const PRACTICE_N = 10;
+  const PRACTICE_N = 3;                        // shortened from 10 on 2026-12-09
   function recordStep(a, first, cr, t) {
     const step = a.prob.steps[a.si];
     S.match.steps.push({ round: S.match.round, pid: a.prob.id, si: a.si, n: a.prob.steps.length, t, first, wrongs: a.wrongs, cr, prompt: step.prompt, takeaway: step.takeaway });

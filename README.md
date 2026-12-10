@@ -22,7 +22,7 @@ Run it: serve the folder (`python -m http.server 4182 --directory amc8-math-aren
    - **Reading time:** 10 s for a new question and 3 s for each later step. The answers are blurred and the clock waits during it. "I'm ready" ends it early.
    - Right on the first try earns 100 credits, plus up to 50 for speed: the full bonus within 15 s of the answers appearing on step 1, or 10 s on later steps.
    - **No guessing.** A wrong answer locks the question: it shows why that choice is wrong and what the right answer is (no second pick by elimination).
-   - **Practice after a wrong answer** (once per armory round): 10 of the easiest questions of that skill, one at a time, with the rule card still on screen. Only right answers count toward the 10, so guessing makes it longer. No clock and no credits. With real AMC problems on, the practice mixes easy questions from the chapter's skills.
+   - **Practice after a wrong answer** (once per armory round): 3 of the easiest questions of that skill, one at a time, with the rule card still on screen. Only right answers count toward the 3, so guessing makes it longer. No clock and no credits. With real AMC problems on, the practice mixes easy questions from the chapter's skills.
    - Then a **new question like the one you missed** (same skill and level, 3 s of reading time), worth 20 credits. Missing that one too shows the answer and moves on with 0. A real AMC step can't be remade, so it moves on after the practice.
    - Each first-try step also pre-charges your finisher (+12%).
 4. **Shop:** weapons stay yours for the match and go on your **hotbar** (switch with 1–9 or the mouse wheel).
