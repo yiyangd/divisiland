@@ -252,7 +252,9 @@
   }
   resize();
   window.addEventListener('resize', resize);
-  const has3d = !!(window.ArenaView && window.ArenaView.init && window.ArenaView.init(view3d, { AR, PILLARS, WEAPONS, RAINBOW, ULT_R, ULT_WIND, W, H }));
+  // Graphics: "high" = sun shadows, sharp screen, cheering crowd; "low" = for slow laptops. Changing it reloads the page.
+  const gfx = store.get('gfx', 'high') === 'low' ? 'low' : 'high';
+  const has3d = !!(window.ArenaView && window.ArenaView.init && window.ArenaView.init(view3d, { AR, PILLARS, WEAPONS, RAINBOW, ULT_R, ULT_WIND, W, H, quality: gfx }));
 
   // Pointer lock: the mouse turns your view instead of moving a cursor. Esc gives the mouse back (and pauses).
   let expectUnlock = false;
@@ -372,6 +374,8 @@
     }
     const buy = e.target.closest('[data-buy]');
     if (buy) { shopAction(buy.dataset.buy); return; }
+    const act = e.target.closest('[data-act]');
+    if (act && S.mode === 'armory') { armoryAct(act.dataset.act); return; }
     const opt = e.target.closest('.opt');
     if (opt && !opt.disabled) {
       if (S.mode === 'armory') answerArmory(opt.dataset.k);
@@ -417,9 +421,17 @@
     $('tg-zh').setAttribute('aria-pressed', String(!!save.zh));
     $('tg-sound').setAttribute('aria-pressed', String(!save.mute));
     $('tg-sound').textContent = save.mute ? 'Sound off' : 'Sound on';
+    const g = store.get('gfx', 'high') === 'low' ? 'low' : 'high';
+    $('tg-gfx').setAttribute('aria-pressed', String(g === 'high'));
+    $('tg-gfx').textContent = g === gfx ? `Graphics: ${g === 'high' ? 'High' : 'Low'}` : `Graphics: ${g === 'high' ? 'High' : 'Low'} (after reload)`;
   }
   $('tg-zh').addEventListener('click', () => { save.zh = !save.zh; store.set('zh', save.zh); applyToggles(); });
   $('tg-sound').addEventListener('click', () => { save.mute = !save.mute; store.set('mute', save.mute); applyToggles(); });
+  $('tg-gfx').addEventListener('click', () => {
+    store.set('gfx', store.get('gfx', 'high') === 'low' ? 'high' : 'low');
+    if (!S.match) location.reload();          // the 3D scene is built once, so it needs a fresh start
+    else applyToggles();                      // mid-match: don't throw the match away, switch next time the page loads
+  });
 
   // ------------------------------------------------------------------ match
   function newMatch() {
@@ -531,7 +543,7 @@
 
   function beginStep() {
     const a = S.aq;
-    a.wrongs = 0; a.tried = new Set(); a.msg = ''; a.lastKey = null;
+    a.wrongs = 0; a.retries = 0; a.tried = new Set(); a.msg = ''; a.lastKey = null;
     a.readLeft = a.si === 0 ? READ_FIRST : READ_STEP;
     a.t0 = performance.now();
     renderArmory();
@@ -582,6 +594,8 @@
     const a = S.aq, m = S.match, prob = a.prob, n = prob.steps.length;
     $('aq-credits').textContent = `● ${m.credits.p} credits`;
     $('aq-solved').innerHTML = prob.steps.slice(0, a.si).map(s => `<li>${bi(s.takeaway)}</li>`).join('');
+    $('aq-stepwrap').classList.toggle('practicing', !!a.practice);
+    if (a.practice) { renderPractice(); return; }
     if (a.done) {
       $('aq-stepwrap').hidden = true;
       $('aq-fb').innerHTML = `<div class="ok"><b>Problem cleared!</b> You earned <b class="gold">${a.total} credits</b> this round. ${
@@ -598,12 +612,15 @@
     $('aq-prompt').innerHTML = bi(step.prompt);
     $('aq-opts').innerHTML = optionsHtml(step, a.tried, a.busy ? step.correct : null);
     $('aq-fb').innerHTML = a.msg;
+    focusAct();
     updateArmoryClock();
   }
+  // a button in the feedback (Practice →, Next →) takes the keyboard, so Enter or Space presses it
+  function focusAct() { const b = $('aq-fb').querySelector('[data-act]'); if (b) b.focus({ preventScroll: true }); }
 
   function updateArmoryClock() {
     const a = S.aq;
-    if (!a || a.done) return;
+    if (!a || a.done || a.practice) return;
     if (a.readLeft > 0) {                     // still reading: the clock has not started
       $('aq-time').textContent = 'reading…';
       $('aq-sbar').style.width = '100%';
@@ -611,15 +628,36 @@
       return;
     }
     const t = a.busy ? a.answerT : (performance.now() - a.t0) / 1000;
+    if (a.busy && a.tried.size) {             // just answered wrong: this question earns nothing (a fresh one may still)
+      $('aq-time').textContent = fmtTime(t); $('aq-sbar').style.width = '0%'; $('aq-bonus').textContent = '+0';
+      return;
+    }
     const bonus = a.wrongs ? 0 : speedBonus(t, a.si);
     $('aq-time').textContent = fmtTime(t);
     $('aq-sbar').style.width = (a.wrongs ? 0 : bonus / 50 * 100) + '%';
     $('aq-bonus').textContent = a.wrongs ? (a.wrongs === 1 ? '+20' : '+0') : `+${100 + bonus}`;
   }
 
+  // No guessing: a wrong answer does not get a second pick on the same question. You see why it was wrong and the
+  // right answer, then (once per round) practise PRACTICE_N of the easiest questions of that skill, then get a fresh
+  // question of the same kind for a few credits (basic skills; a real AMC step moves on, since it can't be remade).
+  const PRACTICE_N = 10;
+  function recordStep(a, first, cr, t) {
+    const step = a.prob.steps[a.si];
+    S.match.steps.push({ round: S.match.round, pid: a.prob.id, si: a.si, n: a.prob.steps.length, t, first, wrongs: a.wrongs, cr, prompt: step.prompt, takeaway: step.takeaway });
+  }
+  function nextStep() {
+    const a = S.aq;
+    a.busy = false; a.si++;
+    if (a.si >= a.prob.steps.length) { a.done = true; renderArmory(); } else beginStep();
+  }
+  const canRemake = prob => !!(prob.quiz && prob.skillKey && BASICS.remake);
+
   function answerArmory(key) {
     const a = S.aq;
-    if (!a || a.done || a.busy || S.mode !== 'armory') return;
+    if (!a || a.done || S.mode !== 'armory') return;
+    if (a.practice) { answerPractice(key); return; }
+    if (a.busy) return;
     const now = performance.now();
     if (a.readLeft > 0 || a.tried.has(key)) return;
     const step = a.prob.steps[a.si], t = (now - a.t0) / 1000;
@@ -628,21 +666,105 @@
       S.match.credits.p += cr; a.total += cr; a.busy = true; a.answerT = t;
       if (a.si === 0) a.firstAll = true;
       if (!first) a.firstAll = false;
-      S.match.steps.push({ round: S.match.round, pid: a.prob.id, si: a.si, n: a.prob.steps.length, t, first, wrongs: a.wrongs, cr, prompt: step.prompt, takeaway: step.takeaway });
+      recordStep(a, first, cr, t);
       a.msg = `<div class="ok">${first ? 'Right!' : 'Got it.'} <b class="gold">+${cr} credits</b> · ${bi(step.takeaway)}</div>`;
       sfx('ok');
       renderArmory();
-      later(() => {
-        a.busy = false; a.si++;
-        if (a.si >= a.prob.steps.length) { a.done = true; renderArmory(); } else beginStep();
-      }, 1100);
+      later(nextStep, 1100);
     } else {
-      a.wrongs++; a.tried.add(key);
+      a.wrongs++; a.tried.add(key); a.busy = true; a.answerT = t; a.firstAll = false;
       const hint = step.options[key].hint;
-      a.msg = `<div class="hint"><b>Not ${key}.</b> ${hint ? bi(hint) : 'Look at the question again.'}</div>`;
+      const next = !a.practiced ? `Practice ${PRACTICE_N} easy ones →` : a.retries < 1 && canRemake(a.prob) ? 'Try a new one →' : 'Next →';
+      a.msg = `<div class="hint"><b>Not ${key}.</b> ${hint ? bi(hint) : ''}</div>
+        <div class="ok" style="margin-top:8px">The answer is <b>${step.correct}</b>. ${bi(step.takeaway)}</div>
+        <div class="row end" style="margin-top:10px"><button class="btn primary" type="button" data-act="${a.practiced ? 'after-wrong' : 'practice'}">${next}</button></div>`;
+      sfx('bad');
+      renderArmory();                          // shows your pick in red and the right one in green
+    }
+  }
+
+  // after the explanation (and the practice): a fresh question of the same kind, or on to the next step
+  function afterWrong() {
+    const a = S.aq;
+    if (!a || a.done || a.practice) return;
+    const step = a.prob.steps[a.si];
+    const fresh = a.retries < 1 && canRemake(a.prob) && BASICS.remake(S.match.sec.id, a.prob.skillKey, step.lv || 0, step.prompt.en);
+    if (fresh) {
+      a.retries++;
+      a.prob.steps[a.si] = fresh;
+      a.busy = false; a.tried = new Set(); a.msg = '';
+      a.readLeft = READ_STEP; a.t0 = performance.now();
+      renderArmory();
+      startReading('aq', a.readLeft);
+    } else {
+      recordStep(a, false, 0, a.answerT || 0);
+      nextStep();
+    }
+  }
+
+  // ---- practice: the easiest questions of the skill, one at a time. Only right answers count toward the ten,
+  // so guessing makes it longer, not shorter. No clock and no credits: it's for learning the rule.
+  function startPractice() {
+    const a = S.aq;
+    if (!a || a.practice || a.practiced) return;
+    a.practiced = true;
+    a.practice = { right: 0, misses: 0, seen: new Set(), q: null, tried: new Set(), busy: false, done: false, msg: '' };
+    nextPractice();
+  }
+  function nextPractice() {
+    const P = S.aq.practice;
+    P.q = BASICS.practice(S.match.sec.id, S.aq.prob.quiz ? S.aq.prob.skillKey : null, P.seen);
+    P.seen.add(BASICS.qKey(P.q));
+    P.tried = new Set(); P.busy = false; P.msg = '';
+    renderArmory();
+  }
+  function answerPractice(key) {
+    const P = S.aq.practice;
+    if (P.busy || P.done || P.tried.has(key)) return;
+    const q = P.q;
+    P.busy = true;
+    if (key === q.correct) {
+      P.right++;
+      P.msg = `<div class="ok"><b>Right!</b> ${bi(q.takeaway)}</div>`;
+      sfx('ok');
+      renderArmory();
+      later(() => { if (P.right >= PRACTICE_N) { P.done = true; P.busy = false; renderArmory(); } else nextPractice(); }, 800);
+    } else {
+      P.misses++; P.tried.add(key);
+      const hint = q.options[key].hint;
+      P.msg = `<div class="hint"><b>Not ${key}.</b> ${hint ? bi(hint) : ''} This one doesn't count.</div>
+        <div class="ok" style="margin-top:8px">The answer is <b>${q.correct}</b>. ${bi(q.takeaway)}</div>
+        <div class="row end" style="margin-top:10px"><button class="btn primary" type="button" data-act="practice-next">Next →</button></div>`;
       sfx('bad');
       renderArmory();
     }
+  }
+  function armoryAct(what) {
+    const a = S.aq;
+    if (!a || a.done) return;
+    if (what === 'practice') startPractice();
+    else if (what === 'practice-next' && a.practice && !a.practice.done) nextPractice();
+    else if (what === 'after-practice' && a.practice && a.practice.done) { a.practice = null; afterWrong(); }
+    else if (what === 'after-wrong' && !a.practice) afterWrong();
+  }
+  function renderPractice() {
+    const a = S.aq, P = a.practice;
+    const dots = Array.from({ length: PRACTICE_N }, (_, i) => `<i class="${i < P.right ? 'on' : ''}"></i>`).join('');
+    $('aq-badge').innerHTML = `Practice · ${P.right} of ${PRACTICE_N} right<span class="zh zh-inline" lang="zh"> 练习：答对 ${P.right} / ${PRACTICE_N}</span>`;
+    $('aq-readtxt').textContent = '';
+    $('aq-read').hidden = true; $('aq-opts').classList.remove('reading');
+    if (P.done) {
+      $('aq-prompt').innerHTML = `<span class="pdots">${dots}</span>`;
+      $('aq-opts').innerHTML = '';
+      const more = a.retries < 1 && canRemake(a.prob);
+      $('aq-fb').innerHTML = `<div class="ok"><b>Practice done: ${PRACTICE_N} right!</b> ${more ? 'Now a new question like the one you missed.' : 'Back to the round.'}</div>
+        <div class="row end" style="margin-top:10px"><button class="btn primary" type="button" data-act="after-practice">${more ? 'Try a new one →' : 'Next →'}</button></div>`;
+    } else {
+      $('aq-prompt').innerHTML = `<span class="pdots">${dots}</span>${bi(P.q.prompt)}`;
+      $('aq-opts').innerHTML = optionsHtml(P.q, P.tried, P.busy ? P.q.correct : null);   // answered: lock it and show the right one
+      $('aq-fb').innerHTML = P.msg;
+    }
+    focusAct();
   }
 
   // The rival does not really solve problems: its result is rolled from its profile so it earns credits too.
@@ -2052,7 +2174,9 @@
     if (document.body.classList.contains('in-fight') !== inFight) document.body.classList.toggle('in-fight', inFight);   // hides the corner toggles over the minimap
     const rv = S.match ? S.match.rival : rivalById(save.rival);
     if (has3d) {
+      const m = S.match;
       window.ArenaView.render({ F: fightView ? F : null, yaw: input.yaw, pitch: input.pitch, clock: S.clock,
+        board: fightView && m ? { round: m.round, time: F.time, pName: save.name || 'You', rName: m.rival.name, wp: m.wins.p, wr: m.wins.r } : null,
         lobby: { pLook: skinById(save.skin), rLook: rv.look, rWeapon: rv.startWeapon || 'staff', rTotem: !!rv.totem } });
     }
     const c = ctx;
@@ -2107,6 +2231,7 @@
     advance(sec) { for (let t = 0; t < sec; t += 1 / 60) tick(1 / 60); draw(); },
     answer(k) { if (S.mode === 'armory') answerArmory(k); else if (S.mode === 'clash') answerClash(k); },
     unlock() { finishArmoryReading(); finishClashReading(); },   // skip the reading time
+    act: armoryAct,                                               // press a feedback button: 'practice', 'practice-next', 'after-practice', 'after-wrong'
     flush, newMatch, openShop, startRound, shopAction, endClash, startClash: side => startClash(S.f[side]),
   };
 

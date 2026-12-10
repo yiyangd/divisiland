@@ -140,6 +140,11 @@
   .fb .hint { background: #2a1416; border: 1px solid #6b2a2f; color: #fecaca; padding: 8px 12px; border-radius: 10px; }
   .fb .ok { background: #0f2a1c; border: 1px solid #22603f; color: #c6f6d5; padding: 8px 12px; border-radius: 10px; }
   .fb b.gold { color: var(--gold); }
+  .practicing .speed { visibility: hidden; }            /* practice has no clock and no credits */
+  .practicing .badge { background: #3b2a63; color: #e9d5ff; }
+  .pdots { display: flex; gap: 5px; margin-bottom: 8px; }
+  .pdots i { width: 14px; height: 14px; border-radius: 50%; background: #1b2650; border: 1px solid #2f4a8f; }
+  .pdots i.on { background: var(--good); border-color: var(--good); }
   .zh { display: none; color: var(--muted); font-size: .92em; }
   body.zh-on .zh { display: block; }
   body.zh-on .zh-inline { display: inline; }
@@ -214,7 +219,7 @@
         <details class="howto" id="howto">
           <summary>How to play</summary>
           <ol>
-            <li><b>Armory:</b> before each round you practise one basic skill from the chapter: a rule card (the formula), then 3 quick questions, easy to a bit harder. The numbers change every time. You get 10 seconds to read the first question (3 seconds for the next ones); the answers appear after that and only then does the clock start. Right on the first try and fast = more credits. A wrong answer shows a hint about the mistake.</li>
+            <li><b>Armory:</b> before each round you practise one basic skill from the chapter: a rule card (the formula), then 3 quick questions, easy to a bit harder. The numbers change every time. You get 10 seconds to read the first question (3 seconds for the next ones); the answers appear after that and only then does the clock start. Right on the first try and fast = more credits. No guessing: a wrong answer shows why it's wrong and the right answer, then you practise 10 of the easiest questions of that skill (only right answers count), then get a new question like the one you missed for a few credits.</li>
             <li><b>Shop:</b> spend credits on weapons, shields and Golden Pies. The best weapons cost more, so save up over a few rounds.</li>
             <li><b>Fight (first person):</b> click the arena to grab the mouse, then move the mouse to look · <kbd>WASD</kbd> move · <kbd>Space</kbd> jump (hits while falling are <b>critical</b>) · <kbd>Shift</kbd> or double-tap <kbd>W</kbd> sprint (sprint hits knock far back) · <kbd>Q</kbd> dash · <kbd>click</kbd> attack (hold and let go for the bow) · <kbd>1</kbd>–<kbd>9</kbd> or mouse wheel switch weapons · <kbd>R</kbd> eat a Golden Pie · <kbd>F</kbd> or right-click finisher · <kbd>Esc</kbd> pause. The map in the corner shows where everyone is.</li>
             <li><b>Sky Smash mode:</b> everyone has the <b>Gravity Mace</b>, which hits harder the farther you fall (3 blocks: 60, 8 blocks: 100). Right-click or <kbd>G</kbd> throws a <b>Gust Charge</b> that blows people up and away. Look straight down (or press <kbd>V</kbd>) to throw it at your feet and launch yourself high. Press <kbd>Space</kbd> in the air to open the <b>glider</b> (look down to dive). <b>Hold click while falling</b> to smash your rival when you reach them. Falls over 5 blocks hurt unless you glide or smash. Pillar tops are platforms. You get 2 gust charges + 1 for every step you got right first try. <kbd>F</kbd> is the finisher.</li>
@@ -320,13 +325,14 @@
 <div id="toggles">
   <button type="button" id="tg-zh" aria-pressed="false" lang="zh">中文辅助</button>
   <button type="button" id="tg-sound" aria-pressed="true">Sound on</button>
+  <button type="button" id="tg-gfx" aria-pressed="true" title="Low graphics runs smoother on slow laptops">Graphics: High</button>
 </div>
 
 <script src="vendor/three.min.js?v=160"></script>
 <script src="questions.js?v=1"></script>
 <script src="short-stems.js?v=1"></script>
-<script src="basics.js?v=2"></script>
-<script src="view3d.js?v=5"></script>
-<script src="game.js?v=24"></script>
+<script src="basics.js?v=3"></script>
+<script src="view3d.js?v=13"></script>
+<script src="game.js?v=27"></script>
 </body>
 </html>

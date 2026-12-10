@@ -2,7 +2,8 @@
  *
  * Not contest problems: short questions that practise the rules and formulas the chapter is built on.
  * Every armory round = one skill: a rule card (the formula) + 3 quick questions, easy → a bit harder.
- * Numbers are random each time. Every wrong option is a common mistake and carries a hint.
+ * Numbers are random each time but kept small (2026-12-09: times-table sized, squares only up to 12 × 12),
+ * so a question takes seconds of thinking, not long arithmetic. Every wrong option is a common mistake and carries a hint.
  * Shape matches questions.js problems, so the game engine is unchanged:
  *   { id, quiz: true, title, stem (the rule), steps: [{ prompt, options: {A,B,C: {text, hint?}}, correct, takeaway }] }
  * Text is { en, zh }. Fractions use [[a/b]] and powers ^{n}, like the rest of the game.
@@ -70,27 +71,28 @@
         '方法：先算括号，再算 × ÷，最后算 + −。同一级的运算从左往右算。'),
       q(lv) {
         if (lv === 0) {
-          const a = rnd(3, 20), b = rnd(2, 9), c = rnd(2, 9), r = a + b * c;
+          const a = rnd(2, 12), b = rnd(2, 6), c = rnd(2, 6), r = a + b * c;
           return { prompt: T(`${a} + ${b} × ${c} = ?`), right: num(r), takeaway: T(`${a} + ${b} × ${c} = ${a} + ${b * c} = ${r}`),
             wrongs: [W(num((a + b) * c), `You added first. Do ${b} × ${c} before adding.`, `你先算了加法。要先算 ${b} × ${c}。`),
               W(num(a * b + c), `It is ${b} × ${c} that gets multiplied, not ${a} × ${b}.`, `要乘的是 ${b} × ${c}，不是 ${a} × ${b}。`)],
             fallback: near(r) };
         }
         if (lv === 1) {
-          const b = rnd(2, 6), c = rnd(2, 6), a = b * c + rnd(3, 20), d = rnd(2, 15), r = a - b * c + d;
+          const b = rnd(2, 5), c = rnd(2, 5), a = b * c + rnd(2, 12), d = rnd(2, 9), r = a - b * c + d;
           return { prompt: T(`${a} − ${b} × ${c} + ${d} = ?`), right: num(r), takeaway: T(`${a} − ${b * c} + ${d} = ${a - b * c} + ${d} = ${r}`),
             wrongs: [W(num(a - (b * c + d)), `− and + are the same level: go left to right. Subtract first, then add ${d}.`, `− 和 + 同级，要从左往右：先减，再加 ${d}。`),
               W(num((a - b) * c + d), `Multiply ${b} × ${c} before subtracting.`, `要先算 ${b} × ${c}，再做减法。`)],
             fallback: near(r) };
         }
         if (Math.random() < 0.5) {
-          const b = rnd(2, 6), c = rnd(2, 5), m = rnd(2, 4), a = b * c * m, r = (a / b) * c;
+          const b = rnd(2, 5), c = rnd(2, 4), m = rnd(2, 3), a = b * c * m, r = (a / b) * c;
           return { prompt: T(`${a} ÷ ${b} × ${c} = ?`), right: num(r), takeaway: T(`${a} ÷ ${b} = ${a / b}, then × ${c} = ${r}`),
             wrongs: [W(num(m), `÷ and × are the same level: go left to right. Divide by ${b} first.`, `÷ 和 × 同级，要从左往右：先除以 ${b}。`),
               W(num(a * c), `Don't skip the ÷ ${b}.`, `别漏掉 ÷ ${b}。`)],
             fallback: near(r) };
         }
-        const a = rnd(2, 9), b = rnd(2, 9), c = rnd(2, 5), d = rnd(2, 5), e = rnd(2, 4), r = (a + b) * c - d * e;
+        let a, b, c, d, e, r;
+        do { a = rnd(2, 6); b = rnd(2, 6); c = rnd(2, 4); d = rnd(2, 4); e = rnd(2, 3); r = (a + b) * c - d * e; } while (r <= 0);
         return { prompt: T(`(${a} + ${b}) × ${c} − ${d} × ${e} = ?`), right: num(r), takeaway: T(`${a + b} × ${c} − ${d * e} = ${(a + b) * c} − ${d * e} = ${r}`),
           wrongs: [W(num(a + b * c - d * e), 'Parentheses first: add inside them before multiplying.', '先算括号里的加法，再乘。'),
             W(num(((a + b) * c - d) * e), `Do ${d} × ${e} before subtracting.`, `要先算 ${d} × ${e}，再减。`)],
@@ -103,16 +105,16 @@
         '方法：找“好朋友”先乘：25 × 4 = 100，125 × 8 = 1000，5 × 2 = 10。'),
       q(lv) {
         if (lv === 0) {
-          const k = rnd(3, 19), r = 100 * k;
+          const k = rnd(2, 12), r = 100 * k;
           return { prompt: T(`25 × ${k} × 4 = ?`), right: num(r), takeaway: T(`25 × 4 = 100, so 100 × ${k} = ${r}`, `25 × 4 = 100，所以 100 × ${k} = ${r}`),
             wrongs: [W(num(10 * k), '25 × 4 is 100, not 10.', '25 × 4 = 100，不是 10。'), W(num(1000 * k), '25 × 4 is 100, not 1000.', '25 × 4 = 100，不是 1000。')] };
         }
         if (lv === 1) {
-          const k = rnd(3, 12), r = 1000 * k;
+          const k = rnd(2, 9), r = 1000 * k;
           return { prompt: T(`125 × ${k} × 8 = ?`), right: num(r), takeaway: T(`125 × 8 = 1000, so 1000 × ${k} = ${r}`, `125 × 8 = 1000，所以 1000 × ${k} = ${r}`),
             wrongs: [W(num(100 * k), '125 × 8 is 1000, not 100.', '125 × 8 = 1000，不是 100。'), W(num(10000 * k), '125 × 8 is 1000, not 10000.', '125 × 8 = 1000，不是 10000。')] };
         }
-        const k = rnd(3, 12), n = 4 * k, r = 25 * n;
+        const k = rnd(2, 9), n = 4 * k, r = 25 * n;
         return { prompt: T(`25 × ${n} = ?`), right: num(r), takeaway: T(`${n} = 4 × ${k}, so 25 × 4 × ${k} = 100 × ${k} = ${r}`, `${n} = 4 × ${k}，所以 25 × 4 × ${k} = 100 × ${k} = ${r}`),
           wrongs: [W(num(r * 10), `25 × 4 × ${k} = 100 × ${k}: that is ${r}.`, `25 × 4 × ${k} = 100 × ${k} = ${r}。`),
             W(num(20 * n), '25 is not 20. Split it: 25 × 4 = 100.', '25 不是 20。拆开算：25 × 4 = 100。')] };
@@ -124,18 +126,18 @@
         '方法：a × b + a × c = a × (b + c)。把相同的数提出来。'),
       q(lv) {
         if (lv === 0) {
-          const a = rnd(11, 39), b = rnd(1, 9), c = 10 - b, r = 10 * a;
+          const a = rnd(11, 25), b = rnd(1, 9), c = 10 - b, r = 10 * a;
           return { prompt: T(`${a} × ${b} + ${a} × ${c} = ?`), right: num(r), takeaway: T(`${a} × (${b} + ${c}) = ${a} × 10 = ${r}`),
             wrongs: [W(num(a * b * c), `Add ${b} + ${c}; don't multiply them.`, `把 ${b} + ${c} 相加，不是相乘。`),
               W(num(a + 10), `It's ${a} × 10, not ${a} + 10.`, `是 ${a} × 10，不是 ${a} + 10。`)], fallback: near(r) };
         }
         if (lv === 1) {
-          const a = rnd(2, 19), b = rnd(11, 89), c = 100 - b, r = 100 * a;
+          const a = rnd(2, 9), b = rnd(11, 89), c = 100 - b, r = 100 * a;
           return { prompt: T(`${a} × ${b} + ${a} × ${c} = ?`), right: num(r), takeaway: T(`${a} × (${b} + ${c}) = ${a} × 100 = ${r}`),
             wrongs: [W(num(10 * a), `${b} + ${c} = 100, so it is ${a} × 100.`, `${b} + ${c} = 100，所以是 ${a} × 100。`),
               W(num(100 * a + a), `${b} + ${c} is exactly 100.`, `${b} + ${c} 正好等于 100。`)] };
         }
-        const a = rnd(12, 59), r = 100 * a;
+        const a = rnd(11, 30), r = 100 * a;
         return { prompt: T(`${a} × 99 + ${a} = ?`), right: num(r), takeaway: T(`${a} × 99 + ${a} × 1 = ${a} × 100 = ${r}`),
           wrongs: [W(num(99 * a), `Don't forget the + ${a}: it is one more ${a}.`, `别忘了 + ${a}：再加一个 ${a}。`),
             W(num(101 * a), `${a} = ${a} × 1, and 99 + 1 = 100.`, `${a} = ${a} × 1，99 + 1 = 100。`)] };
@@ -147,18 +149,18 @@
         '方法：99 × n = 100 × n − n，101 × n = 100 × n + n。'),
       q(lv) {
         if (lv === 0) {
-          const n = rnd(3, 9), r = 99 * n;
+          const n = rnd(2, 9), r = 99 * n;
           return { prompt: T(`99 × ${n} = ?`), right: num(r), takeaway: T(`100 × ${n} − ${n} = ${100 * n} − ${n} = ${r}`),
             wrongs: [W(num(100 * n), `99 is 1 less than 100, so take away one ${n}.`, `99 比 100 少 1，所以要减去一个 ${n}。`),
               W(num(101 * n), `99 is LESS than 100: subtract ${n}, don't add.`, `99 比 100 小：要减 ${n}，不是加。`)] };
         }
         if (lv === 1) {
-          const n = rnd(11, 49), r = 101 * n;
+          const n = rnd(11, 25), r = 101 * n;
           return { prompt: T(`101 × ${n} = ?`), right: num(r), takeaway: T(`100 × ${n} + ${n} = ${100 * n} + ${n} = ${r}`),
             wrongs: [W(num(100 * n + 1), `101 × ${n} = 100 × ${n} + ${n}, not + 1.`, `101 × ${n} = 100 × ${n} + ${n}，不是 + 1。`),
               W(num(99 * n), '101 is MORE than 100: add, don\'t subtract.', '101 比 100 大：要加，不是减。')] };
         }
-        const n = rnd(3, 12), r = 98 * n;
+        const n = rnd(2, 9), r = 98 * n;
         return { prompt: T(`98 × ${n} = ?`), right: num(r), takeaway: T(`100 × ${n} − 2 × ${n} = ${100 * n} − ${2 * n} = ${r}`),
           wrongs: [W(num(100 * n - 2), `98 is 2 less than 100, so subtract 2 × ${n}, not just 2.`, `98 比 100 少 2，要减 2 × ${n}，不是只减 2。`),
             W(num(99 * n), `98 = 100 − 2, so take away two ${n}s.`, `98 = 100 − 2，所以要减去两个 ${n}。`)] };
@@ -170,12 +172,12 @@
         '方法：1 + 2 + … + n = n × (n + 1) ÷ 2。首尾配对相加。'),
       q(lv) {
         if (lv < 2) {
-          const n = lv === 0 ? pick([8, 10, 12]) : rnd(15, 40), r = n * (n + 1) / 2;
+          const n = lv === 0 ? rnd(4, 12) : pick([14, 16, 20, 24]), r = n * (n + 1) / 2;
           return { prompt: T(`1 + 2 + 3 + … + ${n} = ?`), right: num(r), takeaway: T(`${n} × ${n + 1} ÷ 2 = ${r}`),
             wrongs: [W(num(n * (n + 1)), 'Each pair is counted twice: divide by 2.', '每一对算了两次：要除以 2。'),
               W(num(n * n / 2 | 0), `It's ${n} × (${n} + 1) ÷ 2, not ${n} × ${n} ÷ 2.`, `是 ${n} × (${n} + 1) ÷ 2，不是 ${n} × ${n} ÷ 2。`)], fallback: near(r) };
         }
-        const n = rnd(8, 20), r = n * (n + 1);
+        const n = rnd(4, 10), r = n * (n + 1);
         return { prompt: T(`2 + 4 + 6 + … + ${2 * n} = ?`), right: num(r), takeaway: T(`2 × (1 + 2 + … + ${n}) = 2 × ${n * (n + 1) / 2} = ${r}`),
           wrongs: [W(num(n * (n + 1) / 2), 'Every number is doubled, so double the sum 1 + … + n.', '每个数都翻倍了，所以 1 + … + n 的和也要翻倍。'),
             W(num(2 * n * (2 * n + 1) / 2), `Only the even numbers are added, not all numbers up to ${2 * n}.`, `只加偶数，不是 1 到 ${2 * n} 的所有数。`)], fallback: near(r) };
@@ -187,7 +189,7 @@
         '方法：两个两个配对。1 − 2 + 3 − 4 + … 中，每一对 (1 − 2)、(3 − 4)… 都等于 −1。'),
       q(lv) {
         if (lv < 2) {
-          const n = lv === 0 ? pick([6, 8, 10]) : pick([20, 30, 40, 50]), r = -n / 2;
+          const n = lv === 0 ? pick([4, 6, 8, 10, 12, 14]) : pick([20, 30, 40, 50]), r = -n / 2;
           return { prompt: T(`1 − 2 + 3 − 4 + … + ${n - 1} − ${n} = ?`), right: num(r), takeaway: T(`${n / 2} pairs, each −1: ${minus(r)}`, `${n / 2} 对，每对 −1：${minus(r)}`),
             wrongs: [W(num(n / 2), 'Each pair like 1 − 2 is NEGATIVE one.', '像 1 − 2 这样的每一对都是负 1。'),
               W(num(-1), `There are ${n / 2} pairs, not just one.`, `一共有 ${n / 2} 对，不是只有一对。`)] };
@@ -201,7 +203,7 @@
   ];
 
   // ---------------------------------------------------------------- 1.2 Fractions & decimals
-  const DEN = [2, 3, 4, 5, 6, 8, 10];
+  const DEN = [2, 3, 4, 5, 6, 8, 10], DEN_SMALL = [2, 3, 4, 5, 6];
   const topFor = d => { let p; do { p = rnd(1, d - 1); } while (gcd(p, d) !== 1); return p; };   // fractions in questions are in lowest terms
   SKILLS['1.2'] = [
     {
@@ -210,7 +212,8 @@
         '方法：先通分（让分母相同），再把分子相加减，最后约分。'),
       q(lv) {
         let a, b, p, q2, sub = lv === 2;
-        do { a = pick(DEN); b = pick(DEN); } while (a === b);
+        if (lv === 0) [a, b] = pick([[2, 4], [2, 3], [3, 6], [2, 6], [4, 8], [2, 8], [2, 5], [5, 10], [2, 10], [3, 9]]).sort(() => Math.random() - 0.5);   // one bottom divides the other, or both tiny
+        else do { a = pick(DEN_SMALL); b = pick(DEN_SMALL); } while (a === b);
         p = lv === 0 ? 1 : topFor(a); q2 = lv === 0 ? 1 : topFor(b);
         if (sub && p / a < q2 / b) { [a, b] = [b, a]; [p, q2] = [q2, p]; }
         if (sub && p * b === q2 * a) { p = a - 1 > 0 ? p : p; }
@@ -230,7 +233,7 @@
       q(lv) {
         let p, a, q2, b;
         if (lv === 2) {          // fractions in lowest terms that still cancel across, like [[3/4]] × [[8/9]]
-          do { a = rnd(4, 15); b = rnd(4, 15); p = rnd(2, a - 1); q2 = rnd(2, b - 1); }
+          do { a = rnd(3, 9); b = rnd(3, 9); p = rnd(2, a - 1); q2 = rnd(2, b - 1); }
           while (gcd(p, a) !== 1 || gcd(q2, b) !== 1 || (gcd(p, b) === 1 && gcd(q2, a) === 1));
         }
         else { a = pick(DEN.slice(0, 5)); b = pick(DEN.slice(0, 5)); p = topFor(a); q2 = topFor(b); }
@@ -265,7 +268,7 @@
       rule: T('Rule: [[3/4]] of 20 = 20 ÷ 4 × 3. Divide by the bottom, then multiply by the top.',
         '方法：20 的 [[3/4]] = 20 ÷ 4 × 3。先除以分母，再乘分子。'),
       q(lv) {
-        const d = pick([3, 4, 5, 6, 8]), k = rnd(2, 9), N = d * k;
+        const d = pick([3, 4, 5, 6, 8]), k = rnd(2, 6), N = d * k;
         if (lv === 0) return { prompt: T(`What is [[1/${d}]] of ${N}?`, `${N} 的 [[1/${d}]] 是多少？`), right: num(k), takeaway: T(`${N} ÷ ${d} = ${k}`),
           wrongs: [W(num(N * d), `"Of" with [[1/${d}]] makes it smaller: divide by ${d}.`, `求几分之一会变小：要除以 ${d}。`), W(num(N - d), `Divide by ${d}; don't subtract.`, `是除以 ${d}，不是减去 ${d}。`)] };
         let p; do { p = rnd(2, d - 1); } while (gcd(p, d) !== 1);   // keep the fraction in lowest terms
@@ -284,7 +287,7 @@
       q(lv) {
         const PAIRS = [['0.25', 1, 4], ['0.75', 3, 4], ['0.2', 1, 5], ['0.4', 2, 5], ['0.6', 3, 5], ['0.8', 4, 5], ['0.125', 1, 8], ['0.375', 3, 8], ['0.625', 5, 8], ['0.05', 1, 20], ['0.35', 7, 20]];
         if (lv === 0) {
-          const [d, n, den] = pick(PAIRS), places = d.split('.')[1].length, digits = Number(d.split('.')[1]), ten = Math.pow(10, places);
+          const [d, n, den] = pick(PAIRS.slice(0, 6)), places = d.split('.')[1].length, digits = Number(d.split('.')[1]), ten = Math.pow(10, places);
           const unitEn = ['', 'tenths', 'hundredths', 'thousandths'][places], unitZh = ['', '十分之', '百分之', '千分之'][places];
           return { prompt: T(`Write ${d} as a fraction.`, `把 ${d} 写成分数。`), right: frac(n, den), takeaway: T(`${d} = [[${digits}/${ten}]] = [[${n}/${den}]]`),
             wrongs: [W(frac(1, digits), `${d} means ${digits} ${unitEn} = [[${digits}/${ten}]], not 1 over ${digits}.`, `${d} 是${unitZh}${digits}，即 [[${digits}/${ten}]]，不是 ${digits} 分之一。`),
@@ -292,13 +295,13 @@
             fallback: [W(frac(n + 1, den), 'Check: top ÷ bottom should give the decimal.', '检查：分子 ÷ 分母应等于这个小数。')] };
         }
         if (lv === 1) {
-          const [d, n, den] = pick(PAIRS.slice(6, 10));
+          const [d, n, den] = pick([['0.5', 1, 2], ['0.25', 1, 4], ['0.75', 3, 4], ['0.2', 1, 5], ['0.4', 2, 5], ['0.125', 1, 8]]);
           return { prompt: T(`Write [[${n}/${den}]] as a decimal.`, `把 [[${n}/${den}]] 写成小数。`), right: word(d, d), takeaway: T(`${n} ÷ ${den} = ${d}`),
             wrongs: [W(word(`${n}.${den}`, `${n}.${den}`), `[[${n}/${den}]] means ${n} ÷ ${den}, not ${n}.${den}.`, `[[${n}/${den}]] 是 ${n} ÷ ${den}，不是 ${n}.${den}。`),
               W(word(String(den / n).slice(0, 5), String(den / n).slice(0, 5)), 'That is bottom ÷ top. Divide the top by the bottom.', '那是分母 ÷ 分子。应该是分子 ÷ 分母。')],
             fallback: [W(word('0.' + den, '0.' + den), `Divide: ${n} ÷ ${den}.`, `做除法：${n} ÷ ${den}。`)] };
         }
-        const pc = pick([10, 15, 20, 25, 30, 35, 40, 60, 75]), base = pick([20, 40, 60, 80, 120, 200]), r = pc * base / 100;
+        const pc = pick([10, 20, 25, 50, 75]), base = pick([20, 40, 60, 80, 100, 200]), r = pc * base / 100;
         if (!Number.isInteger(r)) return SKILLS['1.2'][4].q(2);
         return { prompt: T(`What is ${pc}% of ${base}?`, `${base} 的 ${pc}% 是多少？`), right: num(r), takeaway: T(`${base} × ${pc} ÷ 100 = ${r}`),
           wrongs: [W(num(pc * base / 10), `${pc}% = ${pc} ÷ 100, not ÷ 10.`, `${pc}% = ${pc} ÷ 100，不是 ÷ 10。`), W(num(base - pc), `Percent means "per 100": multiply, then ÷ 100.`, `百分数要先乘，再 ÷ 100，不是相减。`)],
@@ -313,8 +316,8 @@
         let a, b, c, d;
         do {
           if (lv === 0) { b = rnd(3, 7); d = rnd(3, 7); a = b - 1; c = d - 1; }
-          else if (lv === 1) { b = rnd(5, 11); d = rnd(5, 11); a = rnd(2, b - 1); c = rnd(2, d - 1); }
-          else { b = rnd(9, 19); d = rnd(9, 19); a = b - rnd(2, 4); c = d - rnd(2, 4); }
+          else if (lv === 1) { b = rnd(3, 8); d = rnd(3, 8); a = rnd(1, b - 1); c = rnd(1, d - 1); }
+          else { b = rnd(5, 10); d = rnd(5, 10); a = b - rnd(2, 3); c = d - rnd(2, 3); }
         } while (b === d || a * d === c * b || gcd(a, b) > 1 || gcd(c, d) > 1);
         const big = a * d > c * b ? [a, b] : [c, d], small = a * d > c * b ? [c, d] : [a, b];
         return { prompt: T(`Which is bigger: [[${a}/${b}]] or [[${c}/${d}]]?`, `哪个大：[[${a}/${b}]] 还是 [[${c}/${d}]]？`), right: frac(big[0], big[1]),
@@ -349,7 +352,7 @@
               W(num(w2), `Digit sum would be ${s + w2}: not a multiple of 9.`, `数字和会是 ${s + w2}，不是 9 的倍数。`)],
             fallback: [0, 1, 2, 4, 5, 6, 7, 8, 9].filter(x => x !== dd).map(x => W(num(x), `Digit sum would be ${s + x}: not a multiple of 9.`, `数字和会是 ${s + x}，不是 9 的倍数。`)) };
         }
-        const by = lv === 0 ? 3 : 9, dg = lv === 0 ? 3 : 4;
+        const by = lv === 0 ? 3 : 9, dg = 3;
         const good = numWithDigitSum(dg, n => digitSum(n) % by === 0);
         const bad1 = numWithDigitSum(dg, n => digitSum(n) % by !== 0 && (by === 9 ? digitSum(n) % 3 === 0 : true));
         const bad2 = numWithDigitSum(dg, n => n % 10 === by && digitSum(n) % by !== 0);
@@ -365,10 +368,10 @@
         '方法：看能否被 4 整除，只看末两位；看能否被 8 整除，只看末三位。'),
       q(lv) {
         const by = lv === 2 ? 8 : 4, tail = by === 4 ? 100 : 1000;
-        const head = () => rnd(1, 9) * tail * (lv === 0 ? 1 : rnd(1, 9));
-        const good = head() + pick(Array.from({ length: tail / by }, (_, i) => i * by).filter(x => x >= 10));
-        const evenBad = head() + pick(Array.from({ length: tail / 2 }, (_, i) => i * 2).filter(x => x % by !== 0 && x >= 10));
-        const endFour = head() + pick(by === 4 ? [14, 34, 54, 74, 94] : [124, 204, 324, 444, 564]);
+        const head = () => rnd(1, 9) * tail * (lv === 1 ? rnd(1, 9) : 1);
+        const good = head() + pick(Array.from({ length: tail / by }, (_, i) => i * by).filter(x => x >= 10 && x < 200));   // small endings: easy to check
+        const evenBad = head() + pick(Array.from({ length: tail / 2 }, (_, i) => i * 2).filter(x => x % by !== 0 && x >= 10 && x < 200));
+        const endFour = head() + pick(by === 4 ? [14, 34, 54, 74, 94] : [14, 34, 54, 74, 94, 114, 134]);
         const t = n => String(n % tail).padStart(by === 4 ? 2 : 3, '0');
         return { prompt: T(`Which number is divisible by ${by}?`, `哪个数能被 ${by} 整除？`), right: num(good),
           takeaway: T(`Last ${by === 4 ? 'two' : 'three'} digits of ${good}: ${t(good)} = ${by} × ${(good % tail) / by}.`, `${good} 的末${by === 4 ? '两' : '三'}位 ${t(good)} = ${by} × ${(good % tail) / by}。`),
@@ -381,7 +384,7 @@
       rule: T('Rule: 6 = 2 × 3, so the number must be even AND have a digit sum divisible by 3. For 12, check 4 and 3.',
         '方法：6 = 2 × 3，所以要是偶数，而且数字和能被 3 整除。看 12，就检查 4 和 3。'),
       q(lv) {
-        const dg = lv === 0 ? 3 : 4, by = lv === 2 ? 12 : 6;
+        const dg = 3, by = lv === 2 ? 12 : 6;
         const good = numWithDigitSum(dg, n => n % by === 0);
         const odd3 = numWithDigitSum(dg, n => n % 2 === 1 && digitSum(n) % 3 === 0);
         const evenNot3 = numWithDigitSum(dg, n => (by === 6 ? n % 2 === 0 : n % 4 === 0) && digitSum(n) % 3 !== 0);
@@ -400,9 +403,9 @@
         '方法：质数只有 1 和它本身两个因数。检验 n 时，用 2、3、5、7…去除，试到 √n 为止。'),
       q(lv) {
         const SETS = [
-          { primes: [17, 19, 23, 29, 31, 37, 41, 43, 47], tricks: [[21, '3 × 7'], [27, '3 × 9'], [33, '3 × 11'], [39, '3 × 13'], [49, '7 × 7'], [35, '5 × 7'], [45, '5 × 9']] },
-          { primes: [53, 59, 61, 67, 71, 73, 79, 83, 89, 97], tricks: [[51, '3 × 17'], [57, '3 × 19'], [87, '3 × 29'], [91, '7 × 13'], [69, '3 × 23'], [93, '3 × 31'], [77, '7 × 11']] },
-          { primes: [101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157], tricks: [[119, '7 × 17'], [133, '7 × 19'], [143, '11 × 13'], [161, '7 × 23'], [187, '11 × 17'], [169, '13 × 13'], [121, '11 × 11']] },
+          { primes: [11, 13, 17, 19, 23, 29, 31], tricks: [[15, '3 × 5'], [21, '3 × 7'], [25, '5 × 5'], [27, '3 × 9'], [33, '3 × 11'], [35, '5 × 7'], [39, '3 × 13']] },
+          { primes: [37, 41, 43, 47, 53, 59, 61], tricks: [[49, '7 × 7'], [51, '3 × 17'], [57, '3 × 19'], [45, '5 × 9'], [39, '3 × 13'], [55, '5 × 11'], [63, '7 × 9']] },
+          { primes: [67, 71, 73, 79, 83, 89, 97], tricks: [[77, '7 × 11'], [87, '3 × 29'], [91, '7 × 13'], [69, '3 × 23'], [93, '3 × 31'], [81, '9 × 9'], [63, '7 × 9']] },
         ][lv];
         const p = pick(SETS.primes), tr = SETS.tricks.slice().sort(() => Math.random() - 0.5);
         return { prompt: T('Which number is prime?', '哪个数是质数？'), right: num(p),
@@ -417,8 +420,8 @@
       q(lv) {
         let f;
         do {
-          f = lv === 0 ? { 2: rnd(1, 3), 3: rnd(1, 2) } : lv === 1 ? { 2: rnd(1, 4), 3: rnd(0, 2), 5: rnd(1, 2) } : { 2: rnd(1, 4), 3: rnd(1, 3), 7: rnd(0, 1), 5: rnd(0, 1) };
-        } while (factorValue(f) > (lv === 0 ? 80 : lv === 1 ? 400 : 1000) || Object.values(f).filter(e => e > 0).length < 2);
+          f = lv === 0 ? { 2: rnd(1, 3), 3: rnd(0, 2), 5: rnd(0, 1) } : lv === 1 ? { 2: rnd(1, 4), 3: rnd(0, 2), 5: rnd(1, 2) } : { 2: rnd(1, 4), 3: rnd(1, 3), 7: rnd(0, 1), 5: rnd(0, 1) };
+        } while (factorValue(f) > (lv === 0 ? 60 : lv === 1 ? 120 : 200) || Object.values(f).filter(e => e > 0).length < 2);
         const N = factorValue(f), right = { v: 'p' + factorText(f), text: T(factorText(f)) };
         const swap = Object.assign({}, f); swap[2] = f[2] + 1;
         const swap2 = Object.assign({}, f); const big = Object.keys(f).map(Number).filter(p => f[p] > 0).pop(); swap2[big] = f[big] + 1; swap2[2] = Math.max(0, f[2] - 1);
@@ -435,7 +438,7 @@
       rule: T('Rule: a number and its digit sum have the same remainder when divided by 9 (or by 3).',
         '方法：一个数除以 9（或 3）的余数，等于它的数字和除以 9（或 3）的余数。'),
       q(lv) {
-        const by = lv === 0 ? 3 : 9, dg = lv === 0 ? 3 : lv === 1 ? 4 : 5;
+        const by = lv === 0 ? 3 : 9, dg = lv === 2 ? 4 : 3;
         const N = numWithDigitSum(dg, n => n % by !== 0 && digitSum(n) >= by && n % 10 !== n % by), s = digitSum(N), r = N % by;
         return { prompt: T(`Remainder when ${N} is divided by ${by}?`, `${N} 除以 ${by} 的余数是多少？`), right: num(r),
           takeaway: T(`Digit sum ${s}; ${s} ÷ ${by} leaves ${r}.`, `数字和 ${s}；${s} ÷ ${by} 余 ${r}。`),
@@ -448,9 +451,9 @@
 
   // ---------------------------------------------------------------- 4.2 Common factors & multiples
   function pairWithGcd(lv) {
-    const g = lv === 0 ? rnd(2, 6) : lv === 1 ? rnd(3, 12) : rnd(6, 18);
+    const g = lv === 0 ? rnd(2, 5) : lv === 1 ? rnd(2, 8) : rnd(3, 10);
     let m, n;
-    do { m = rnd(2, lv === 2 ? 9 : 6); n = rnd(2, lv === 2 ? 9 : 6); } while (m === n || gcd(m, n) !== 1);
+    do { m = rnd(2, lv === 2 ? 6 : 5); n = rnd(2, lv === 2 ? 6 : 5); } while (m === n || gcd(m, n) !== 1);
     return { a: g * m, b: g * n, g, l: g * m * n };
   }
   const smallCommon = g => { for (let p = 2; p < g; p++) if (g % p === 0) return p; return 1; };
@@ -484,7 +487,8 @@
       rule: T('Rule: for two numbers a and b, GCF × LCM = a × b. So LCM = a × b ÷ GCF.',
         '方法：对两个数 a、b，最大公因数 × 最小公倍数 = a × b。所以最小公倍数 = a × b ÷ 最大公因数。'),
       q(lv) {
-        const { a, b, g, l } = pairWithGcd(Math.min(lv + 1, 2));
+        let { a, b, g, l } = pairWithGcd(Math.min(lv + 1, 2));
+        if (lv === 2) { g = pick([2, 3, 5, 10]); let m, n; do { m = rnd(2, 5); n = rnd(2, 5); } while (m === n || gcd(m, n) !== 1); a = g * m; b = g * n; l = g * m * n; }   // divide by an easy GCF
         if (lv === 2) return { prompt: T(`Two numbers multiply to ${a * b}. Their GCF is ${g}. What is their LCM?`, `两个数的积是 ${a * b}，最大公因数是 ${g}。最小公倍数是多少？`), right: num(l),
           takeaway: T(`${a * b} ÷ ${g} = ${l}`), wrongs: [W(num(a * b * g), `Divide by the GCF; don't multiply.`, `要除以最大公因数，不是乘。`), W(num(a * b / g / g), `Divide by ${g} only once.`, `只除以 ${g} 一次。`)] };
         return { prompt: T(`GCF of ${a} and ${b} is ${g}. What is their LCM?`, `${a} 和 ${b} 的最大公因数是 ${g}，最小公倍数是多少？`), right: num(l),
@@ -529,7 +533,7 @@
         '方法：1 到 N 中，k 的倍数有 N ÷ k 个（舍去余数）。同时是 a 和 b 的倍数，就是最小公倍数 (a, b) 的倍数。'),
       q(lv) {
         if (lv < 2) {
-          const k = lv === 0 ? rnd(3, 9) : rnd(11, 19), N = lv === 0 ? 100 : pick([200, 300, 500]), q = Math.floor(N / k);
+          const k = lv === 0 ? rnd(3, 9) : rnd(6, 12), N = lv === 0 ? pick([50, 100]) : pick([100, 200]), q = Math.floor(N / k);
           if (N % k === 0) return SKILLS['4.2'][5].q(lv);
           return { prompt: T(`How many multiples of ${k} are there from 1 to ${N}?`, `1 到 ${N} 中有多少个 ${k} 的倍数？`), right: num(q),
             takeaway: T(`${N} ÷ ${k} = ${q} remainder ${N % k}, so ${q}.`, `${N} ÷ ${k} = ${q} 余 ${N % k}，所以有 ${q} 个。`),
@@ -553,7 +557,7 @@
       rule: T('Rule: factors come in pairs a × b = n. List pairs from 1 up to √n. A perfect square has one pair like 6 × 6: count it once.',
         '方法：因数成对出现：a × b = n。从 1 开始找，找到 √n 为止。完全平方数有一对像 6 × 6，只算一次。'),
       q(lv) {
-        const n = pick(lv === 0 ? [12, 18, 20, 28, 16, 25] : lv === 1 ? [36, 48, 60, 72, 45, 64, 100] : [84, 90, 96, 120, 144, 180]);
+        const n = pick(lv === 0 ? [12, 18, 20, 28, 16, 25, 10, 14, 15, 9, 21] : lv === 1 ? [24, 30, 36, 40, 32, 49] : [48, 60, 64, 72, 100]);
         const d = nFactors(n), sq = isSquare(n);
         return { prompt: T(`How many factors does ${n} have?`, `${n} 有几个因数？`), right: num(d),
           takeaway: T(`Pairs: ${(() => { const p = []; for (let i = 1; i * i <= n; i++) if (n % i === 0) p.push(`${i} × ${n / i}`); return p.join(', '); })()} → ${d}`, null),
@@ -583,7 +587,7 @@
         '方法：完全平方数的每个质因数指数都是偶数（如 2^{4} × 3^{2}）；完全立方数的每个指数都是 3 的倍数。'),
       q(lv) {
         if (lv === 0) {
-          const k = rnd(7, 19), sq = k * k;
+          const k = rnd(4, 12), sq = k * k;
           return { prompt: T('Which is a perfect square?', '哪个是完全平方数？'), right: num(sq), takeaway: T(`${sq} = ${k} × ${k}`),
             wrongs: [W(num(sq + k), `${k}² = ${sq} and ${k + 1}² = ${(k + 1) * (k + 1)}: nothing whole squares to ${sq + k}.`, `${k}² = ${sq}，${k + 1}² = ${(k + 1) * (k + 1)}：没有整数的平方是 ${sq + k}。`),
               W(num(sq - 2), `${k - 1}² = ${(k - 1) * (k - 1)} and ${k}² = ${sq}: ${sq - 2} is in between.`, `${k - 1}² = ${(k - 1) * (k - 1)}，${k}² = ${sq}：${sq - 2} 夹在中间。`)] };
@@ -605,7 +609,7 @@
       q(lv) {
         let f;
         do { f = lv === 0 ? { 2: rnd(1, 3), 3: rnd(0, 1) } : { 2: rnd(1, 4), 3: rnd(0, 3), 5: rnd(0, lv === 2 ? 2 : 1) }; }
-        while (Object.values(f).every(e => e % 2 === 0) || factorValue(f) > (lv === 0 ? 30 : 400));
+        while (Object.values(f).every(e => e % 2 === 0) || factorValue(f) > (lv === 0 ? 30 : lv === 1 ? 100 : 200));
         const n = factorValue(f), k = Object.keys(f).reduce((x, p) => x * (f[p] % 2 ? Number(p) : 1), 1);
         const odd = Object.keys(f).filter(p => f[p] % 2);
         return { prompt: T(`Smallest whole number k so that ${n} × k is a perfect square?`, `使 ${n} × k 成为完全平方数的最小正整数 k 是多少？`), right: num(k),
@@ -621,7 +625,7 @@
         '方法：2^{5} = 2 × 2 × 2 × 2 × 2。同底数的幂相乘，指数相加：2^{3} × 2^{4} = 2^{7}。'),
       q(lv) {
         if (lv === 0) {
-          const [b, e] = pick([[2, 5], [2, 6], [3, 3], [3, 4], [5, 3], [2, 7], [4, 3]]), r = Math.pow(b, e);
+          const [b, e] = pick([[2, 3], [2, 4], [2, 5], [3, 2], [3, 3], [5, 2], [4, 3], [10, 3], [2, 6]]), r = Math.pow(b, e);
           return { prompt: T(`${pow(b, e)} = ?`), right: num(r), takeaway: T(`${Array(e).fill(b).join(' × ')} = ${r}`),
             wrongs: [W(num(b * e), `${pow(b, e)} means ${e} ${b}s multiplied, not ${b} × ${e}.`, `${pow(b, e)} 是 ${e} 个 ${b} 相乘，不是 ${b} × ${e}。`),
               W(num(Math.pow(e, b)), `That is ${pow(e, b)}: the base and power are swapped.`, `那是 ${pow(e, b)}：底数和指数弄反了。`)], fallback: near(r) };
@@ -639,16 +643,16 @@
     },
     {
       key: 'roots', title: T('Square roots', '平方根'),
-      rule: T('Rule: √n is the number that times itself gives n. Know the squares up to 20 × 20 = 400. √(a × b) = √a × √b.',
-        '方法：√n 是自己乘自己等于 n 的数。记住 1² 到 20² = 400。√(a × b) = √a × √b。'),
+      rule: T('Rule: √n is the number that times itself gives n. Know the squares up to 12 × 12 = 144. √(a × b) = √a × √b.',
+        '方法：√n 是自己乘自己等于 n 的数。记住 1² 到 12² = 144。√(a × b) = √a × √b。'),
       q(lv) {
         if (lv < 2) {
-          const k = lv === 0 ? rnd(6, 12) : rnd(13, 25), n = k * k;
+          const k = lv === 0 ? rnd(3, 9) : rnd(6, 12), n = k * k;
           return { prompt: T(`√${n} = ?`), right: num(k), takeaway: T(`${k} × ${k} = ${n}`),
             wrongs: [W(num(n / 2), '√ is not ÷ 2. Find the number that times itself gives ' + n + '.', '√ 不是 ÷ 2。要找自己乘自己等于 ' + n + ' 的数。'),
               W(num(k + 1), `${k + 1} × ${k + 1} = ${(k + 1) * (k + 1)}, not ${n}.`, `${k + 1} × ${k + 1} = ${(k + 1) * (k + 1)}，不是 ${n}。`)] };
         }
-        const a = pick([4, 9, 16, 25, 36]), b = pick([4, 9, 16, 25, 49].filter(x => x !== a)), r = Math.sqrt(a) * Math.sqrt(b);
+        const a = pick([4, 9, 16, 25]), b = pick([4, 9, 16, 25].filter(x => x !== a)), r = Math.sqrt(a) * Math.sqrt(b);
         return { prompt: T(`√(${a} × ${b}) = ?`), right: num(r), takeaway: T(`√${a} × √${b} = ${Math.sqrt(a)} × ${Math.sqrt(b)} = ${r}`),
           wrongs: [W(num(Math.sqrt(a) + Math.sqrt(b)), 'Multiply the roots; don\'t add them.', '平方根要相乘，不是相加。'), W(num(a * b / 2), '√ is not ÷ 2.', '√ 不是 ÷ 2。')], fallback: near(r) };
       },
@@ -658,7 +662,7 @@
       rule: T('Rule: only perfect squares have an odd number of factors, because their middle pair (like 7 × 7) counts once.',
         '方法：只有完全平方数的因数个数是奇数，因为中间那一对（像 7 × 7）只算一次。'),
       q(lv) {
-        const k = lv === 0 ? rnd(4, 9) : lv === 1 ? rnd(10, 15) : rnd(16, 25), sq = k * k;
+        const k = lv === 0 ? rnd(2, 7) : lv === 1 ? rnd(5, 9) : rnd(8, 12), sq = k * k;
         return { prompt: T('Which number has an odd number of factors?', '哪个数的因数个数是奇数？'), right: num(sq),
           takeaway: T(`${sq} = ${k} × ${k} is a perfect square: ${nFactors(sq)} factors.`, `${sq} = ${k} × ${k} 是完全平方数：有 ${nFactors(sq)} 个因数。`),
           wrongs: [W(num(sq - 1), `${sq - 1} is not a perfect square: its factors pair up evenly (${nFactors(sq - 1)}).`, `${sq - 1} 不是完全平方数，因数成对出现（${nFactors(sq - 1)} 个）。`),
@@ -680,7 +684,7 @@
       if (!q) continue;
       const ch = choices(q.right, q.wrongs, q.fallback);
       if (!ch) continue;
-      return { prompt: q.prompt, options: ch.options, correct: ch.correct, takeaway: q.takeaway };
+      return { prompt: q.prompt, options: ch.options, correct: ch.correct, takeaway: q.takeaway, lv };
     }
     throw new Error('Could not build a question for ' + skill.key);
   }
@@ -700,5 +704,24 @@
     return { id: `basic:${secId}:${skill.key}:${++counter}`, quiz: true, skillKey: skill.key, title: skill.title, stem: skill.rule, steps: [makeQuestion(skill, lv)] };
   }
 
-  window.ARENA_BASICS = { SKILLS, makeSet, makeClash, count: secId => (SKILLS[secId] || []).length };
+  const findSkill = (secId, key) => (SKILLS[secId] || []).find(s => s.key === key) || null;
+  // A fresh question of the same skill and level, different from the one just missed (the second try after a wrong answer).
+  function remake(secId, skillKey, lv, oldPrompt) {
+    const skill = findSkill(secId, skillKey);
+    if (!skill) return null;
+    let q;
+    for (let i = 0; i < 20; i++) { q = makeQuestion(skill, lv); if (q.prompt.en !== oldPrompt) break; }
+    return q;
+  }
+  const qKey = q => q.prompt.en + '|' + q.options[q.correct].text.en;   // same wording can still be a new question
+  // Practice after a wrong answer: the easiest level of that skill (or of any skill in the chapter, for real AMC problems).
+  // `avoid` holds prompts already asked, so the ten practice questions differ where the skill allows.
+  function practice(secId, skillKey, avoid) {
+    const skill = (skillKey && findSkill(secId, skillKey)) || pick(SKILLS[secId] || SKILLS['1.1']);
+    let q;
+    for (let i = 0; i < 25; i++) { q = makeQuestion(skill, 0); if (!avoid || !avoid.has(qKey(q))) break; }
+    return q;
+  }
+
+  window.ARENA_BASICS = { SKILLS, makeSet, makeClash, remake, practice, qKey, count: secId => (SKILLS[secId] || []).length };
 })();
