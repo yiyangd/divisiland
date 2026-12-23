@@ -1,7 +1,7 @@
 /* Divisland (AMC 8 math fighting game) — prototype.
  *
  * Match loop: Lobby (pick section, rival, skin) → for each round: Armory (one AMC 8 problem, step by step,
- * earns credits) → Shop (weapons / shield) → top-down Fight → next round. First to 3 round wins.
+ * earns credits) → Shop (weapons / shield) → first-person Fight → next round. First to 3 round wins.
  * Clash: when one fighter fires a finisher while the other's finisher is also charged, the fight freezes and
  * both race on the same question step. The rival is a computer opponent whose math is simulated from its profile.
  */
@@ -75,6 +75,12 @@
     // Fair warning: it glows and shows its aim line before it fires, so moving or dashing dodges it.
     yara: { id: 'yara', name: 'Yara Yara Cannons', price: 0, kind: 'shot', proj: 'ball', oneShot: true, dmg: Infinity, cd: 3.4, charge: 1.1, lock: 0.45, range: 900, speed: 340, life: 2.8, knock: 40, color: '#fb923c',
       blurb: 'One hit knocks out anyone.', dmgLabel: 'K.O.', speedLabel: 'Very slow', reachLabel: 'Ranged' },
+    // Poo Poo Head's weapon (secret boss only): a minigun of poo. Every ball knocks you out, so it warns you first:
+    // the barrels spin up with a green glow and an aim line, then a burst sweeps after you slowly. Run sideways or dash.
+    poogun: { id: 'poogun', name: 'Poo-Poo Minigun', price: 0, kind: 'shot', proj: 'poo', oneShot: true, dmg: Infinity,
+      charge: 0.9, lock: 0, burst: 16, rate: 0.075, cd: 1.8, burstTurn: 0.55, spread: 0.14, speed: 560, life: 1.6, range: 880, knock: 30,
+      aiRange: 380, aimTol: 0.2, color: '#a16207',
+      blurb: 'A storm of poo balls. One hit knocks out anyone.', dmgLabel: 'K.O.', speedLabel: 'Minigun', reachLabel: 'Ranged' },
     // Sky Smash mode weapon: damage grows with how far you fell before the hit
     mace: { id: 'mace', name: 'Gravity Mace', price: 0, kind: 'melee', dmg: 12, cd: 0.65, range: 90, arc: 1.7, knock: 26, color: '#c4b5fd',
       blurb: 'Hits harder the farther you fall: launch up, then dive onto your rival for a SMASH.', dmgLabel: '12 + fall', speedLabel: 'Medium', reachLabel: 'Medium' },
@@ -90,29 +96,67 @@
   ];
 
   // Rival profiles. acc / stepTime drive the simulated math; the rest drive the fighting AI.
+  // The six added on 2026-12-16 each have one special trait (see aiCtrl, aiCtrlSky, hit, burst, stepFighter, simulateRivalMath):
+  // heavy (less knockback), hp, dasher, copycat, lead (aims where you are going) + ranger + bomber, ninja, regen / pieAt (medic).
   const RIVALS = [
     { id: 'pip', name: 'Pip', title: 'Rookie', stars: 1, blurb: 'Just started training. Slow, and misses a lot.',
       look: { body: '#4ade80', rim: '#166534', accent: '#dcfce7' },
       power: 0.7, cdMul: 1.5, speed: 195, turn: 3.0, react: 0.38, dodge: 0.06, aimErr: 0.4, aggro: 0.55,
       acc: 0.55, stepTime: 15, clashSpeed: 1.7, prefs: ['blades', 'bow', 'pi'] },
+    { id: 'brick', name: 'Brick', title: 'Tank', stars: 1, tip: 'Brick is slow. Stay out of hammer range and hit him from a distance.', skyTip: 'Brick is hard to push with gusts. Dive on him from high up.', blurb: 'Big, slow and tough: 300 health, and hard to knock back. Stay out of hammer range and chip away.',
+      look: { body: '#a8a29e', rim: '#44403c', accent: '#facc15', hat: 'hardhat' },
+      hp: 300, heavy: 0.35, power: 0.85, cdMul: 1.4, speed: 168, turn: 2.6, react: 0.36, dodge: 0.03, aimErr: 0.35, aggro: 0.7,
+      acc: 0.6, stepTime: 14, clashSpeed: 1.6, prefs: ['hammer', 'spear'] },
     { id: 'nova', name: 'Nova', title: 'Sharpshooter', stars: 2, blurb: 'Keeps away and shoots. Hide behind pillars.',
       look: { body: '#a78bfa', rim: '#4c1d95', accent: '#ede9fe' },
       power: 0.85, cdMul: 1.2, speed: 232, turn: 4.5, react: 0.24, dodge: 0.2, aimErr: 0.2, aggro: 0.5,
       acc: 0.7, stepTime: 11, clashSpeed: 1.35, prefs: ['bow', 'pi', 'railgun', 'minigun'] },
+    { id: 'zip', name: 'Zip', title: 'Speedster', stars: 2, tip: 'When Zip dashes in, step aside, then hit back while his dash cools down.', skyTip: 'Zip dashes at you on the ground. Jump or step aside, then smash him while his dash cools down.', blurb: 'The fastest runner, and dashes straight at you. Only 160 health: hit back the moment a dash ends.',
+      look: { body: '#fde047', rim: '#a16207', accent: '#ffffff', hat: 'headband' },
+      hp: 160, dasher: true, power: 0.85, cdMul: 1.05, speed: 300, turn: 7, react: 0.22, dodge: 0.3, aimErr: 0.22, aggro: 0.85,
+      acc: 0.68, stepTime: 10, clashSpeed: 1.3, prefs: ['blades', 'shotgun'] },
+    // Polly the parrot (parrots copy!). Her id is still 'echo', her first name, so wins saved under it still count.
+    { id: 'echo', name: 'Polly', title: 'Copycat', stars: 2, tip: 'Polly copies the weapon you used last round. Pick a different one each round!', skyTip: 'Polly copies how many extra gust charges you bought last round.', blurb: 'Copies the weapon you used last round. Switch weapons to stay one step ahead.',
+      look: { body: '#f472b6', rim: '#9d174d', accent: '#fdf2f8', hat: 'crest' },
+      copycat: true, power: 0.9, cdMul: 1.1, speed: 236, turn: 5, react: 0.22, dodge: 0.22, aimErr: 0.16, aggro: 0.6,
+      acc: 0.76, stepTime: 10, clashSpeed: 1.25, prefs: ['bow', 'spear', 'pi'] },
     { id: 'blitz', name: 'Blitz', title: 'Brawler', stars: 3, blurb: 'Rushes in fast. Dodge first, then hit back.',
       look: { body: '#fb923c', rim: '#7c2d12', accent: '#ffedd5' },
       power: 1, cdMul: 1, speed: 258, turn: 6, react: 0.15, dodge: 0.32, aimErr: 0.12, aggro: 0.9,
       acc: 0.8, stepTime: 9, clashSpeed: 1.12, prefs: ['blades', 'shotgun', 'hammer', 'sword'] },
+    { id: 'boom', name: 'Boom', title: 'Bomber', stars: 3, tip: 'Zig-zag so his shots miss, and back away fast when he drops a bomb.', skyTip: 'Boom dives at where you are going. Change direction when he flies up!', blurb: 'Aims where you are GOING (zig-zag!), and drops a blinking bomb when you get close. Back away before it blows!',
+      look: { body: '#b91c1c', rim: '#1c1917', accent: '#fbbf24', hat: 'goggles' },
+      lead: true, ranger: true, bomber: true, power: 1, cdMul: 1, speed: 238, turn: 5.5, react: 0.18, dodge: 0.25, aimErr: 0.1, aggro: 0.55,
+      acc: 0.8, stepTime: 9, clashSpeed: 1.12, prefs: ['cannon', 'rocket', 'bow'] },
+    { id: 'shade', name: 'Shade', title: 'Ninja', stars: 3, tip: 'When Shade vanishes in a puff of smoke, turn around: she comes out behind you, and needs a moment before she can strike.', skyTip: 'When Shade vanishes in a puff of smoke, turn around: she comes out behind you, and needs a moment before she can strike.', blurb: 'Vanishes in a puff of smoke and pops up behind you. Turn around fast!',
+      look: { body: '#27272a', rim: '#09090b', accent: '#c084fc', glow: '#7c3aed', hat: 'mask' },
+      // ninjaPause: she can't strike for 0.6 s after she pops out behind you
+      ninja: true, ninjaPause: 0.6, power: 1, cdMul: 0.95, speed: 262, turn: 7.5, react: 0.14, dodge: 0.4, aimErr: 0.12, aggro: 0.85,
+      acc: 0.8, stepTime: 9, clashSpeed: 1.1, prefs: ['blades', 'sword'] },
     { id: 'sigma', name: 'Sigma', title: 'Champion', stars: 4, blurb: 'Fast at fighting and at math. The final test.',
       look: { body: '#f43f5e', rim: '#4c0519', accent: '#ffe4e6', glow: '#fb7185' },
       power: 1.1, cdMul: 0.95, speed: 266, turn: 7, react: 0.09, dodge: 0.45, aimErr: 0.07, aggro: 0.8,
       acc: 0.9, stepTime: 7, clashSpeed: 0.95, prefs: ['spear', 'bow', 'railgun', 'sword', 'rocket'] },
-    // Secret boss: unlocked by beating every rival above, then clicking the secret button (bottom right of the lobby).
+    { id: 'mint', name: 'Mint', title: 'Medic', stars: 4, tip: 'Mint heals when you stop hitting her. Keep up the pressure!', skyTip: 'Mint heals when you stop hitting her. Keep up the pressure!', blurb: 'Heals while you are not hitting her, and carries shields and Golden Pies. Keep up the pressure!',
+      look: { body: '#f1f5f9', rim: '#0f766e', accent: '#10b981', hat: 'medic' },
+      regen: 4, pieAt: 0.6, medic: true, power: 1.05, cdMul: 0.95, speed: 255, turn: 6.5, react: 0.11, dodge: 0.4, aimErr: 0.09, aggro: 0.65,
+      acc: 0.88, stepTime: 7.5, clashSpeed: 1.0, prefs: ['pi', 'spear', 'sword', 'minigun'] },
+    // Secret boss: unlocked by beating Pip, Nova, Blitz and Sigma, then clicking the secret button (bottom right of the lobby).
     { id: 'dude', name: 'The Dude', title: 'Secret Boss', stars: 5, secret: true,
+      tip: 'When his cannons glow and the red aim beams point at you, sidestep or dash: one hit knocks you out. His Tiki Totem brings him back once a round.',
+      skyTip: 'No cannons here, just the mace, but his Tiki Totem brings him back once a round: knock him out twice.',
       blurb: 'Twin Yara Yara Cannons knock you out in one hit, and his Tiki Totem brings him back once every round. Watch for the aim line and keep moving!',
       look: { body: '#2dd4bf', rim: '#134e4a', accent: '#fef3c7', glow: '#f0abfc', shades: true },
       power: 1, cdMul: 1, speed: 215, turn: 4.5, react: 0.2, dodge: 0.3, aimErr: 0.08, aggro: 0.6,
       acc: 0.95, stepTime: 6, clashSpeed: 0.9, prefs: ['yara'], startWeapon: 'yara', totem: true, killFx: 'unicorns' },
+    // Ultimate secret boss: win on Hard against every rival and the Dude, then click the hidden button (bottom left of the lobby).
+    { id: 'poo', name: 'Poo Poo Head', title: 'Ultimate Secret Boss', stars: 5, tip: 'Up close his minigun shreds you. Stay far away: the Ratio Railgun works best. When the green glow starts, run sideways or dash. If time runs out, his revives count as extra health, so you have to knock him out!', skyTip: 'When he flies up, get out from under him: his dive SMASH knocks you out in one hit. If time runs out, his revives count as extra health.', secret: true,
+      blurb: 'His Poo-Poo Minigun knocks you out in one hit, and he gets back up 5 times. Watch the green glow, then run sideways or dash!',
+      look: { body: '#a16207', rim: '#451a03', accent: '#fef3c7', glow: '#84cc16', skin: 0xf8fafc, pants: 0x3b1d06, poo: true },   // skin = white cartoon gloves
+      power: 1, cdMul: 1, speed: 205, turn: 3.2, react: 0.22, dodge: 0.25, aimErr: 0.06, aggro: 0.6,
+      acc: 0.96, stepTime: 6, clashSpeed: 0.85, prefs: ['poogun'], startWeapon: 'poogun',
+      revives: 5, reviveScope: 'match', reviveHp: 0.5, reviveSafe: 1.5, killFx: 'poo', smashKO: true,
+      sky: { hp: 230, dodge: 0.4, aggro: 0.8, react: 0.18 } },    // Sky Smash: tougher, dodges your dives, launches more
   ];
 
   const SECTIONS = window.ARENA_SECTIONS || [];
@@ -134,9 +178,11 @@
   const $ = id => document.getElementById(id);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const angDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
+  // Each player's save lives in their own profile (db.js); settings and the leaderboard are shared by the device.
+  const storeKey = key => (window.DivisDB ? DivisDB.key(key) : 'amc8arena.' + key);
   const store = {
-    get(key, fallback) { try { const v = localStorage.getItem('amc8arena.' + key); return v === null ? fallback : JSON.parse(v); } catch (e) { return fallback; } },
-    set(key, value) { try { localStorage.setItem('amc8arena.' + key, JSON.stringify(value)); } catch (e) { /* private mode */ } },
+    get(key, fallback) { try { const v = localStorage.getItem(storeKey(key)); return v === null ? fallback : JSON.parse(v); } catch (e) { return fallback; } },
+    set(key, value) { try { localStorage.setItem(storeKey(key), JSON.stringify(value)); } catch (e) { /* private mode */ } },
   };
   const FRAC = /\[\[([^\]\/]+)\/([^\]]+)\]\]/g;
   const POWER = /\^\{([0-9a-z]+)\}/g;
@@ -167,18 +213,29 @@
   }
 
   // ------------------------------------------------------------------ saved settings
+  // Saved values are checked when they are loaded: a save file from someone else could hold anything,
+  // and a list that isn't a list would stop the game before the player picker could even open.
+  const cleanReward = r => {             // the Poo Poo Head prize
+    if (!r || typeof r !== 'object') return null;
+    const v = { lives: clamp(Math.floor(Number(r.lives)) || 0, 0, 9), infinite: !!r.infinite };
+    return v.lives || v.infinite ? v : null;
+  };
+  const strList = (v, fb) => (Array.isArray(v) ? v.filter(x => typeof x === 'string') : fb);
   const save = {
-    name: store.get('name', ''),
+    name: String(store.get('name', '') || '').slice(0, 16),
     section: store.get('section', SECTIONS[0] && SECTIONS[0].id),
     rival: store.get('rival', 'pip'),
     skin: store.get('skin', 'cobalt'),
-    skins: store.get('skins', ['cobalt']),
-    coins: store.get('coins', 0),
+    skins: strList(store.get('skins', null), ['cobalt']),
+    coins: Math.max(0, Math.floor(Number(store.get('coins', 0))) || 0),
     zh: store.get('zh', false),
     mute: store.get('mute', false),
-    board: store.get('board', []),
-    beaten: store.get('beaten', []),      // rivals you have won a match against
+    board: (v => (Array.isArray(v) ? v.filter(e => e && typeof e === 'object') : []))(store.get('board', [])),
+    beaten: strList(store.get('beaten', null), []),      // rivals you have won a match against
     secret: store.get('secret', false),   // the Dude has been unlocked
+    beatenHard: store.get('beatenHard', null),   // rivals (and the Dude) you have won a match against on Hard
+    poo: store.get('poo', false),                // Poo Poo Head has been unlocked
+    reward: cleanReward(store.get('reward', null)),   // prize for beating Poo Poo Head, used by the next match: { lives, infinite }
     diff: store.get('diff', 'normal'),
     real: store.get('real', false),       // true = real AMC 8 contest problems instead of basic-skill rounds
     mode: store.get('mode', 'classic'),   // 'classic' (all weapons) or 'sky' (Sky Smash: mace, gust charges, glider)
@@ -200,8 +257,25 @@
   }
   if (!save.skins.includes(save.skin)) save.skin = 'cobalt';
   const NORMAL_RIVALS = RIVALS.filter(r => !r.secret);
-  const allBeaten = () => NORMAL_RIVALS.every(r => save.beaten.includes(r.id));
-  if (save.rival === 'dude' && !save.secret) save.rival = 'pip';
+  // The Dude: win against the original four (any difficulty), then click the totem at the bottom right of the lobby.
+  const DUDE_GOAL = ['pip', 'nova', 'blitz', 'sigma'];
+  if (JSON.stringify(store.get('reward', null)) !== JSON.stringify(save.reward)) store.set('reward', save.reward);
+  const allBeaten = () => DUDE_GOAL.every(id => save.beaten.includes(id));
+  // Poo Poo Head: win on Hard against every rival and the Dude, then click the hidden button at the bottom left.
+  const HARD_GOAL = NORMAL_RIVALS.map(r => r.id).concat('dude');
+  // Hard wins are saved from 2026-12-16 on; earlier ones are read back from the leaderboard (it keeps the best 30).
+  if (!Array.isArray(save.beatenHard)) {
+    save.beatenHard = [];
+    for (const e of save.board) {
+      const r = e.won && e.diff === 'hard' && RIVALS.find(x => x.name === e.rival);
+      if (r && !save.beatenHard.includes(r.id)) save.beatenHard.push(r.id);
+    }
+    store.set('beatenHard', save.beatenHard);
+  }
+  const hardCount = () => HARD_GOAL.filter(id => save.beatenHard.includes(id)).length;
+  const pooReady = () => hardCount() === HARD_GOAL.length;
+  const unlocked = r => !r.secret || (r.id === 'poo' ? !!save.poo : !!save.secret);
+  if (!unlocked(rivalById(save.rival))) save.rival = 'pip';
 
   // ------------------------------------------------------------------ sound (tiny synth blips)
   let actx = null;
@@ -284,9 +358,9 @@
   const OVERLAYS = ['lobby', 'armory', 'shop', 'clash', 'pause', 'summary'];
   function showOverlay(name) {
     releaseLock();                           // menus and questions need the mouse pointer back
+    const el = $('ov-' + name), fresh = !el || el.hidden;
     for (const o of OVERLAYS) $('ov-' + o).hidden = o !== name;
-    const el = $('ov-' + name);
-    if (el) el.scrollTop = 0;
+    if (el && fresh) el.scrollTop = 0;       // a screen opens at the top; redrawing the one you are on (lobby picks) keeps your place
   }
   function hideOverlays() { for (const o of OVERLAYS) $('ov-' + o).hidden = true; }
 
@@ -309,13 +383,13 @@
         <strong>${esc(s.title.en)}</strong><span class="zh" lang="zh">${esc(s.title.zh)}</span>
       </button>`).join('');
 
-    $('rival-list').innerHTML = RIVALS.filter(r => !r.secret || save.secret).map(r => {
-      const beaten = save.beaten.includes(r.id);
+    $('rival-list').innerHTML = RIVALS.filter(unlocked).map(r => {
+      const beaten = save.beaten.includes(r.id), hard = save.beatenHard.includes(r.id);
       const stars = r.secret ? '★★★★★' : '★'.repeat(r.stars) + '☆'.repeat(4 - r.stars);
-      return `<button type="button" class="pick rival ${r.secret ? 'boss' : ''}" data-rival="${r.id}" aria-pressed="${r.id === save.rival}">
+      return `<button type="button" class="pick rival ${r.secret ? 'boss' : ''} ${r.id === 'poo' ? 'poo' : ''}" data-rival="${r.id}" aria-pressed="${r.id === save.rival}">
         <canvas width="128" height="128" data-portrait="${r.id}"></canvas>
         <strong>${esc(r.name)} <small>· ${esc(r.title)}</small></strong>
-        <span class="stars" aria-label="${r.secret ? 5 : r.stars} stars">${stars}${beaten ? ' <span class="beaten">✓ Beaten</span>' : ''}</span>
+        <span class="stars" aria-label="${r.secret ? 5 : r.stars} stars">${stars}${beaten ? ` <span class="beaten">✓ Beaten${hard ? ' on Hard' : ''}</span>` : ''}</span>
         <small>${esc(r.blurb)}</small>
       </button>`;
     }).join('');
@@ -324,6 +398,9 @@
       drawPortrait(c, r.look, r.startWeapon || 'staff', 0.72);
     }
     $('btn-secret').classList.toggle('awake', allBeaten() && !save.secret);
+    const rw = save.reward;                    // prize from beating Poo Poo Head, waiting for the next match
+    $('lb-reward').hidden = !rw;
+    if (rw) $('lb-reward').innerHTML = `🏆 <b>Prize ready:</b> your next match has <b>${Number(rw.lives)} extra lives</b>${rw.infinite ? ' and <b>infinite credits</b> in the shop' : ''}.`;
     $('diff-list').innerHTML = Object.entries(DIFFS).map(([k, d]) =>
       `<button type="button" class="pick diff" data-diff="${k}" aria-pressed="${k === save.diff}"><strong>${d.label}</strong><small>${esc(d.blurb)}</small></button>`).join('');
     $('in-real').checked = !!save.real;
@@ -348,7 +425,7 @@
     const rows = save.board.slice(0, 8);
     if (!rows.length) return '<div class="muted" style="font-size:14px">No matches yet. Play one to get on the board.</div>';
     return `<table class="board"><thead><tr><th>#</th><th>Name</th><th class="num">Math score</th><th class="num">Accuracy</th><th class="num">Avg / step</th><th>vs</th><th>Result</th></tr></thead><tbody>${
-      rows.map((e, i) => `<tr class="${e === highlight || (highlight && e.date === highlight.date) ? 'me' : ''}"><td>${i + 1}</td><td>${esc(e.name)}</td><td class="num">${e.score}</td><td class="num">${Math.round(e.acc * 100)}%</td><td class="num">${e.avg.toFixed(1)} s</td><td>${esc(e.rival)} · ${esc(e.sec)}${e.diff ? ' · ' + esc(DIFFS[e.diff] ? DIFFS[e.diff].label : e.diff) : ''}</td><td>${e.won ? 'Won' : 'Lost'} ${esc(e.rounds)}</td></tr>`).join('')
+      rows.map((e, i) => `<tr class="${e === highlight || (highlight && e.date === highlight.date) ? 'me' : ''}"><td>${i + 1}</td><td>${esc(e.name)}</td><td class="num">${Number(e.score) || 0}</td><td class="num">${Math.round(Number(e.acc) * 100) || 0}%</td><td class="num">${(Number(e.avg) || 0).toFixed(1)} s</td><td>${esc(e.rival)} · ${esc(e.sec)}${e.diff ? ' · ' + esc(DIFFS[e.diff] ? DIFFS[e.diff].label : e.diff) : ''}</td><td>${e.won ? 'Won' : 'Lost'} ${esc(e.rounds)}</td></tr>`).join('')
     }</tbody></table>`;
   }
 
@@ -368,6 +445,7 @@
         if (save.coins < s.price) return;
         save.coins -= s.price; save.skins.push(s.id);
         store.set('coins', save.coins); store.set('skins', save.skins); sfx('buy');
+        if (window.DivisDB) DivisDB.addEvent({ k: 'skin', id: s.id, price: s.price });   // prize log: when it was unlocked
       }
       save.skin = s.id; store.set('skin', save.skin); renderLobby();
       return;
@@ -399,12 +477,33 @@
       renderLobby();
       msg.textContent = 'A secret rival appears: The Dude!';
     } else {
-      const n = NORMAL_RIVALS.filter(r => save.beaten.includes(r.id)).length;
-      msg.textContent = `Locked. Beat every rival first (${n}/${NORMAL_RIVALS.length}).`;
+      const n = DUDE_GOAL.filter(id => save.beaten.includes(id)).length;
+      msg.textContent = `Locked. Beat Pip, Nova, Blitz and Sigma first (${n}/${DUDE_GOAL.length}).`;
       sfx('bad');
     }
-    msg.hidden = false;
+    msg.hidden = false; msg.scrollIntoView({ block: 'nearest' });
     secretTimer = setTimeout(() => { msg.hidden = true; }, 3000);
+  });
+  // Poo Poo Head's button: bottom left of the lobby, almost invisible on purpose (it never glows)
+  let secret2Timer = 0;
+  $('btn-secret2').addEventListener('click', () => {
+    const msg = $('secret2-msg');
+    clearTimeout(secret2Timer);
+    if (save.poo) {
+      save.rival = 'poo'; store.set('rival', save.rival); renderLobby();
+      msg.textContent = 'Poo Poo Head is waiting… and he smells it.';
+    } else if (pooReady()) {
+      save.poo = true; save.rival = 'poo';
+      store.set('poo', true); store.set('rival', save.rival);
+      sfx('revive');
+      renderLobby();
+      msg.textContent = 'Something stinky appears: Poo Poo Head!';
+    } else {
+      msg.textContent = `Locked. Win on Hard against every rival and The Dude (${hardCount()}/${HARD_GOAL.length}).`;
+      sfx('bad');
+    }
+    msg.hidden = false; msg.scrollIntoView({ block: 'nearest' });
+    secret2Timer = setTimeout(() => { msg.hidden = true; }, 3500);
   });
   $('aq-next').addEventListener('click', () => openShop());
   $('aq-ready').addEventListener('click', () => finishArmoryReading());
@@ -435,7 +534,8 @@
 
   // ------------------------------------------------------------------ match
   function newMatch() {
-    const sec = secById(save.section), rival = withDifficulty(rivalById(save.rival), save.diff);
+    const sec = secById(save.section), base = rivalById(save.rival),
+      rival = withDifficulty(save.mode === 'sky' && base.sky ? Object.assign({}, base, base.sky) : base, save.diff);   // some rivals fight differently in Sky Smash
     S.match = {
       diff: save.diff,
       mode: save.mode === 'sky' ? 'sky' : 'classic',
@@ -453,6 +553,11 @@
       steps: [], clashes: [],
       rivalMath: { steps: 0, first: 0, time: 0 }, rivalLast: null, rivalBought: null,
       results: [],
+      // prize for beating Poo Poo Head: extra lives for you and a shop that never runs out (this match only)
+      reward: save.reward || null,
+      lives: save.reward ? save.reward.lives || 0 : 0,
+      infinite: !!(save.reward && save.reward.infinite),
+      revives: rival.revives || 0,          // Poo Poo Head's comebacks (see knockedOut)
     };
     S.match.ptr = (store.get(S.match.ptrKey, 0) || 0) % S.match.pool.length;
     // basic-skill rounds go through the chapter's skills in order, carrying on from the last match
@@ -592,7 +697,7 @@
 
   function renderArmory() {
     const a = S.aq, m = S.match, prob = a.prob, n = prob.steps.length;
-    $('aq-credits').textContent = `● ${m.credits.p} credits`;
+    $('aq-credits').textContent = `● ${creditsLabel(m)} credits`;
     $('aq-solved').innerHTML = prob.steps.slice(0, a.si).map(s => `<li>${bi(s.takeaway)}</li>`).join('');
     $('aq-stepwrap').classList.toggle('practicing', !!a.practice);
     if (a.practice) { renderPractice(); return; }
@@ -782,21 +887,33 @@
     m.credits.r += total;
     m.rivalLast = { total, first, n: prob.steps.length, avg: time / prob.steps.length };
     // rival shopping: buy the first preferred weapon it can afford, then maybe a shield
-    m.rivalBought = null;
-    if (m.mode === 'sky') {                   // Sky Smash: no weapons to buy; extra gust charges instead
+    m.rivalBought = null; m.copied = false;
+    // Polly copies the weapon you fought with last round (a copy costs her nothing)
+    const mirror = r.copycat && m.mode !== 'sky' && WEAPONS[m.equip.p] && WEAPONS[m.equip.p].price > 0 ? m.equip.p : null;
+    if (m.mode === 'sky' && r.copycat) {     // Polly in Sky Smash: copies the extra gust charges you bought (for free)
+      m.extraGusts.r = Math.min(SKY.gustExtraMax, m.extraGusts.p); m.copied = m.extraGusts.r > 0;
+    } else if (m.mode === 'sky') {            // Sky Smash: no weapons to buy; extra gust charges instead
       m.extraGusts.r = 0;
       while (m.credits.r >= SKY.gustPrice && m.extraGusts.r < 3 && Math.random() < 0.7) { m.credits.r -= SKY.gustPrice; m.extraGusts.r++; }
-    } else for (const id of r.prefs) {
+    } else if (mirror && !m.owned.r.has(mirror)) { m.owned.r.add(mirror); m.rivalBought = mirror; m.copied = true; }
+    else for (const id of r.prefs) {
       const w = WEAPONS[id];
       if (!m.owned.r.has(id) && m.credits.r >= w.price) { m.credits.r -= w.price; m.owned.r.add(id); m.rivalBought = id; break; }
     }
-    m.equip.r = r.prefs.filter(id => m.owned.r.has(id)).sort((a, b) => WEAPONS[b].price - WEAPONS[a].price)[0] || r.startWeapon || 'staff';   // best weapon it owns
+    m.equip.r = (mirror && m.owned.r.has(mirror) ? mirror : null)
+      || r.prefs.filter(id => m.owned.r.has(id)).sort((a, b) => WEAPONS[b].price - WEAPONS[a].price)[0] || r.startWeapon || 'staff';   // best weapon it owns
     m.shield.r = false;
-    if (m.credits.r >= SHIELD_PRICE && Math.random() < 0.5) { m.credits.r -= SHIELD_PRICE; m.shield.r = true; }
-    if (m.credits.r >= PIE_PRICE && m.pies.r < 2 && Math.random() < 0.5) { m.credits.r -= PIE_PRICE; m.pies.r++; }
+    if (m.credits.r >= SHIELD_PRICE && (r.medic || Math.random() < 0.5)) { m.credits.r -= SHIELD_PRICE; m.shield.r = true; }
+    if (r.medic) while (m.credits.r >= PIE_PRICE && m.pies.r < PIE_MAX) { m.credits.r -= PIE_PRICE; m.pies.r++; }
+    else if (m.credits.r >= PIE_PRICE && m.pies.r < 2 && Math.random() < 0.5) { m.credits.r -= PIE_PRICE; m.pies.r++; }
   }
 
   // ------------------------------------------------------------------ shop
+  // The prize for beating Poo Poo Head: one match where the shop never runs out of money.
+  const canPay = (m, price) => m.infinite || m.credits.p >= price;
+  const pay = (m, price) => { if (!m.infinite) m.credits.p -= price; };
+  const creditsLabel = m => (m.infinite ? '∞' : m.credits.p);
+  const priceTag = (m, price) => (m.infinite ? 'free' : price);
   function openShop() {
     if (!S.aq || !S.aq.done) return;
     S.mode = 'shop';
@@ -810,7 +927,7 @@
   function renderShop() {
     const m = S.match;
     $('sh-title').textContent = `Shop · Round ${m.round}`;
-    $('sh-credits').textContent = `● ${m.credits.p} credits`;
+    $('sh-credits').textContent = `● ${creditsLabel(m)} credits`;
     const sky = m.mode === 'sky';
     const firstNow = m.steps.filter(s => s.round === m.round && s.first).length;
     const gustTotal = Math.min(SKY.gustMax, SKY.gustBase + firstNow + m.extraGusts.p);
@@ -820,13 +937,13 @@
         <div class="stats"><span>Damage 12 + fall bonus</span><span>3 blocks: ${12 + smashBonus(3)}</span><span>8 blocks: ${12 + smashBonus(8)}</span></div>
       </div>`, `<div class="weapon ${m.extraGusts.p ? 'eq' : ''}">
         <div class="row"><strong style="color:#bae6fd">Gust Charges × ${gustTotal}</strong>
-          <button type="button" class="btn primary" data-buy="gust" ${m.extraGusts.p >= SKY.gustExtraMax || gustTotal >= SKY.gustMax || m.credits.p < SKY.gustPrice ? 'disabled' : ''}>+1 · ● ${SKY.gustPrice}</button></div>
+          <button type="button" class="btn primary" data-buy="gust" ${m.extraGusts.p >= SKY.gustExtraMax || gustTotal >= SKY.gustMax || !canPay(m, SKY.gustPrice) ? 'disabled' : ''}>+1 · ● ${priceTag(m, SKY.gustPrice)}</button></div>
         <div class="muted" style="font-size:13.5px">You get ${SKY.gustBase} + 1 for every step right first try (${firstNow} this round)${m.extraGusts.p ? ` + ${m.extraGusts.p} bought` : ''}. Right-click or <kbd>G</kbd> throws one where you look; look at your feet (or press <kbd>V</kbd>) to launch yourself up.</div>
       </div>`] : WEAPON_ORDER.map(id => {
       const w = WEAPONS[id], owned = m.owned.p.has(id), eq = m.equip.p === id;
       const btn = owned
         ? `<button type="button" class="btn ${eq ? '' : 'primary'}" data-buy="${id}" ${eq ? 'disabled' : ''}>${eq ? 'Equipped' : 'Equip'}</button>`
-        : `<button type="button" class="btn primary" data-buy="${id}" ${m.credits.p < w.price ? 'disabled' : ''}>Buy · ● ${w.price}</button>`;
+        : `<button type="button" class="btn primary" data-buy="${id}" ${!canPay(m, w.price) ? 'disabled' : ''}>Buy · ● ${priceTag(m, w.price)}</button>`;
       return `<div class="weapon ${eq ? 'eq' : ''}">
         <div class="row"><strong style="color:${w.color}">${esc(w.name)}</strong>${btn}</div>
         <div class="muted" style="font-size:13.5px">${esc(w.blurb)}</div>
@@ -835,12 +952,12 @@
     });
     cards.push(`<div class="weapon ${m.shield.p ? 'eq' : ''}">
       <div class="row"><strong style="color:#67e8f9">Shield</strong>
-        <button type="button" class="btn primary" data-buy="shield" ${m.shield.p || m.credits.p < SHIELD_PRICE ? 'disabled' : ''}>${m.shield.p ? 'Ready' : `Buy · ● ${SHIELD_PRICE}`}</button></div>
+        <button type="button" class="btn primary" data-buy="shield" ${m.shield.p || !canPay(m, SHIELD_PRICE) ? 'disabled' : ''}>${m.shield.p ? 'Ready' : `Buy · ● ${priceTag(m, SHIELD_PRICE)}`}</button></div>
       <div class="muted" style="font-size:13.5px">Blocks the first ${SHIELD_HP} damage. This round only.</div>
     </div>`);
     cards.push(`<div class="weapon ${m.pies.p ? 'eq' : ''}">
       <div class="row"><strong style="color:#facc15">Golden Pie <span class="muted" style="font-weight:600">× ${m.pies.p}</span></strong>
-        <button type="button" class="btn primary" data-buy="pie" ${m.pies.p >= PIE_MAX || m.credits.p < PIE_PRICE ? 'disabled' : ''}>${m.pies.p >= PIE_MAX ? 'Full' : `Buy · ● ${PIE_PRICE}`}</button></div>
+        <button type="button" class="btn primary" data-buy="pie" ${m.pies.p >= PIE_MAX || !canPay(m, PIE_PRICE) ? 'disabled' : ''}>${m.pies.p >= PIE_MAX ? 'Full' : `Buy · ● ${priceTag(m, PIE_PRICE)}`}</button></div>
       <div class="muted" style="font-size:13.5px">Press <kbd>R</kbd> in a fight to eat one: heals ${PIE_HEAL} and adds ${PIE_GOLD} gold health. Takes ${EAT_TIME} s, so eat somewhere safe. Keeps until eaten (max ${PIE_MAX}).</div>
     </div>`);
     $('sh-weapons').innerHTML = cards.join('');
@@ -849,9 +966,11 @@
     const mine = mathTotals(m.steps);
     $('sh-report').innerHTML = `
       <p><b>${esc(r.name)}</b> got ${rl.first} of ${rl.n} steps right first try (about ${rl.avg.toFixed(1)} s each) and earned <b style="color:var(--gold)">${rl.total}</b> credits.
-      ${sky ? `Bought ${m.extraGusts.r} extra gust charge${m.extraGusts.r === 1 ? '' : 's'}${m.shield.r ? ' and a shield' : ''}.` : `${m.rivalBought ? `Bought the <b>${esc(WEAPONS[m.rivalBought].name)}</b>.` : ''} Fighting with the <b>${esc(WEAPONS[m.equip.r].name)}</b>${m.shield.r ? ' and a shield' : ''}.`}</p>
+      ${sky ? `${m.copied ? 'Copied your' : 'Bought'} ${m.extraGusts.r} extra gust charge${m.extraGusts.r === 1 ? '' : 's'}${m.shield.r ? ' and a shield' : ''}.` : `${m.rivalBought ? `${m.copied ? 'Copied your' : 'Bought the'} <b>${esc(WEAPONS[m.rivalBought].name)}</b>${m.copied ? '!' : '.'}` : ''} Fighting with the <b>${esc(WEAPONS[m.equip.r].name)}</b>${m.shield.r ? ' and a shield' : ''}.`}</p>
       <p>You so far: ${mine.first} of ${mine.n} steps right first try, ${mine.avg.toFixed(1)} s per step. Round wins: you ${m.wins.p} – ${m.wins.r} ${esc(r.name)}.</p>
-      <p class="muted">Steps you got right first try this round also pre-charge your finisher (+12% each).</p>`;
+      <p class="muted">Steps you got right first try this round also pre-charge your finisher (+12% each).</p>${
+        (sky ? r.skyTip : r.tip) ? `<p class="tip">💡 Tip: ${esc(sky ? r.skyTip : r.tip)}</p>` : ''}${
+        m.reward ? `<p class="prize">🏆 Prize for beating Poo Poo Head: ${m.infinite ? 'infinite credits (everything is free) and ' : ''}${Number(m.lives)} extra ${m.lives === 1 ? 'life' : 'lives'} left this match.</p>` : ''}`;
     $('sh-fight').textContent = `Fight! · Round ${m.round}`;
   }
 
@@ -859,20 +978,20 @@
     const m = S.match;
     if (!m || S.mode !== 'shop') return;
     if (id === 'shield') {
-      if (m.shield.p || m.credits.p < SHIELD_PRICE) return;
-      m.credits.p -= SHIELD_PRICE; m.shield.p = true; sfx('buy');
+      if (m.shield.p || !canPay(m, SHIELD_PRICE)) return;
+      pay(m, SHIELD_PRICE); m.shield.p = true; sfx('buy');
     } else if (id === 'pie') {
-      if (m.pies.p >= PIE_MAX || m.credits.p < PIE_PRICE) return;
-      m.credits.p -= PIE_PRICE; m.pies.p++; sfx('buy');
+      if (m.pies.p >= PIE_MAX || !canPay(m, PIE_PRICE)) return;
+      pay(m, PIE_PRICE); m.pies.p++; sfx('buy');
     } else if (id === 'gust') {
-      if (m.extraGusts.p >= SKY.gustExtraMax || m.credits.p < SKY.gustPrice) return;
-      m.credits.p -= SKY.gustPrice; m.extraGusts.p++; sfx('buy');
+      if (m.extraGusts.p >= SKY.gustExtraMax || !canPay(m, SKY.gustPrice)) return;
+      pay(m, SKY.gustPrice); m.extraGusts.p++; sfx('buy');
     } else {
       const w = WEAPONS[id];
       if (!w) return;
       if (!m.owned.p.has(id)) {
-        if (m.credits.p < w.price) return;
-        m.credits.p -= w.price; m.owned.p.add(id); sfx('buy');
+        if (!canPay(m, w.price)) return;
+        pay(m, w.price); m.owned.p.add(id); sfx('buy');
       }
       m.equip.p = id;
     }
@@ -893,8 +1012,8 @@
       face: side === 'p' ? 0 : Math.PI,
       hp: 200, max: 200, shield: 0, ult: 0, ultT: 0,
       atkCd: 0, swing: 0, swingMax: SWING_T, swingDir: 0, pending: 0,
-      dashT: 0, dashCd: 0, dashDx: 0, dashDy: 0,
-      flash: 0, trail: [], moving: false, st: null, totem: false, safe: 0, aimT: 0,
+      dashT: 0, dashCd: 0, dashDx: 0, dashDy: 0, popT: 0,   // popT: Shade's pause after she pops out behind you
+      flash: 0, trail: [], moving: false, st: null, totem: false, safe: 0, aimT: 0, burstN: 0, burstT: 0,
       z: 0, vz: 0,              // height while jumping
       draw: 0, drawGoal: 1,     // bow string pull, 0 … 1
       eatT: 0, sprint: false, sprintCd: 0, combo: 0,
@@ -927,7 +1046,9 @@
     const r = makeFighter('r', m.rival.look, m.equip.r, m.rival);
     if (m.shield.p) p.shield = SHIELD_HP;
     if (m.shield.r) r.shield = SHIELD_HP;
+    if (m.rival.hp) r.hp = r.max = m.rival.hp;   // some rivals are tougher than 200
     r.totem = !!m.rival.totem;              // the Dude gets a fresh Tiki Totem every round
+    if (m.rival.reviveScope === 'round') m.revives = m.rival.revives || 0;
     const firstThisRound = m.steps.filter(s => s.round === m.round && s.first).length;
     p.ult = Math.min(60, firstThisRound * 12);
     r.ult = Math.min(60, (m.rivalLast ? m.rivalLast.first : 0) * 12);
@@ -982,15 +1103,24 @@
     const dx = o.x - f.x, dy = o.y - f.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, ang = Math.atan2(dy, dx);
     // hotbar: a ranged weapon when far away, the best melee weapon up close (the Dude keeps his cannons)
     st.switchT = (st.switchT || 0) - dt;
-    if (st.switchT <= 0 && !P.startWeapon) {
+    if (st.switchT <= 0 && !P.startWeapon && !P.copycat) {          // (Polly sticks to the weapon she copied)
       st.switchT = 0.5;
       const own = hotbar('r'), best = list => list.sort((a, b) => WEAPONS[b].price - WEAPONS[a].price)[0];
       const rangedOwn = own.filter(id => WEAPONS[id].kind === 'shot'), meleeOwn = own.filter(id => WEAPONS[id].kind === 'melee');
-      const pick = d > 230 && rangedOwn.length ? best(rangedOwn) : d < 170 ? best(meleeOwn) : null;
+      const pick = P.ranger ? (rangedOwn.length ? best(rangedOwn) : null)     // Boom never puts his explosives away
+        : d > 230 && rangedOwn.length ? best(rangedOwn) : d < 170 ? best(meleeOwn) : null;
       if (pick && f.draw <= 0) switchWeapon(f, pick);
     }
     const w = f.weapon, ranged = w.kind === 'shot';
-    const c = { mx: 0, my: 0, aim: ang, attack: false, dash: false, ult: false, dashDir: null, jump: false, sprint: false, eat: false };
+    let aimAng = ang;
+    if (P.lead) {                         // Boom aims where you are going
+      trackVel(st, o, dt);
+      if (ranged && w.speed) {
+        const sp = w.speedMax ? w.speed + (w.speedMax - w.speed) * (f.draw > 0 ? f.drawGoal : 0.78) : w.speed;   // see fireArrow
+        const t = Math.min(1.2, d / sp); aimAng = Math.atan2(o.y + st.vy * t - f.y, o.x + st.vx * t - f.x);
+      }
+    }
+    const c = { mx: 0, my: 0, aim: aimAng, attack: false, dash: false, ult: false, dashDir: null, jump: false, sprint: false, eat: false };
 
     st.strafeT -= dt;
     if (st.strafeT <= 0) { st.strafe = Math.random() < 0.2 ? 0 : (Math.random() < 0.5 ? 1 : -1); st.strafeT = 1.1 + Math.random() * 2.2; }
@@ -1011,7 +1141,7 @@
     if (f.y < AR.y + margin) c.my += 1; if (f.y > AR.y + AR.h - margin) c.my -= 1;
 
     // attack when lined up and in range, after a reaction delay
-    const facing = Math.abs(angDiff(f.face, ang));
+    const facing = Math.abs(angDiff(f.face, aimAng));
     let canHit;
     if (ranged) canHit = d < w.range && facing < (w.aimTol || 0.16) && !lineBlocked(f.x, f.y, o.x, o.y);
     else canHit = d <= w.range + o.r - 4 && facing < w.arc / 2;
@@ -1023,8 +1153,8 @@
     if (w.bow && f.draw > 0 && facing < 0.4) c.attack = true;          // keep pulling the string
     // jump in for critical hits, sprint to close the gap, eat a pie when hurt and safe
     if (!ranged && d < w.range + 70 && f.z <= 0 && Math.random() < P.aggro * 1.3 * dt) c.jump = true;
-    c.sprint = radial > 0 && d > want + 120;
-    if (S.match.pies.r > 0 && f.hp < f.max * 0.4 && d > 240 && f.eatT <= 0) c.eat = true;
+    c.sprint = radial > 0 && (P.dasher || d > want + 120);
+    if (S.match.pies.r > 0 && f.hp < f.max * (P.pieAt || 0.4) && d > (P.medic ? 190 : 240) && f.eatT <= 0) c.eat = true;
 
     // dodge incoming dice
     for (const pr of S.f.proj) {
@@ -1046,8 +1176,32 @@
       if (st.dodgeT < 0) { c.dash = true; c.dashDir = st.dodgeDir; }
     }
 
+    // Boom drops a bomb at his feet when you get close, then gets away from it
+    st.bombT = (st.bombT == null ? 1.5 : st.bombT) - dt;
+    if (P.bomber && st.bombT <= 0 && d < 130 && f.eatT <= 0 && f.ultT <= 0 && f.z <= 0) {
+      st.bombT = 4.5 + Math.random() * 1.5;
+      dropBomb(f);
+      if (!c.dash && f.dashCd <= 0) { c.dash = true; c.dashDir = ang + Math.PI + (Math.random() - 0.5) * 0.9; }
+      st.retreatT = 1.2;
+    }
+    // Zip dashes straight at you from mid range; Shade vanishes in a dash and comes out behind you (stepFighter puts her there)
+    if (!c.dash && st.dodgeT < 0 && f.dashCd <= 0 && f.ultT <= 0 && f.eatT <= 0) {
+      if (P.dasher && d > 120 && d < 320 && Math.random() < 1.6 * dt) { c.dash = true; c.dashDir = ang + (Math.random() - 0.5) * 0.5; }
+      else if (P.ninja && d > 70 && d < 250 && Math.random() < (P.ninjaRate || 1.3) * dt) {
+        const bx = o.x - Math.cos(o.face) * 70, by = o.y - Math.sin(o.face) * 70;   // a spot behind your back
+        c.dash = true; c.dashDir = Math.atan2(by - f.y, bx - f.x); c.ninja = true;
+      }
+    }
     if (f.ult >= 100 && d < ULT_R - 30) c.ult = true;
     return c;
+  }
+
+  // Boom watches how you have been moving, so he can aim where you are going (smoothed, in units per second)
+  function trackVel(st, o, dt) {
+    if (dt > 0 && st.lx != null) {
+      st.vx = st.vx * 0.85 + (o.x - st.lx) / dt * 0.15; st.vy = st.vy * 0.85 + (o.y - st.ly) / dt * 0.15;
+    } else { st.vx = st.vx || 0; st.vy = st.vy || 0; }
+    st.lx = o.x; st.ly = o.y;
   }
 
   // Rival brain for Sky Smash: launch up with a gust, get above you, then dive for a mace smash.
@@ -1059,6 +1213,7 @@
     const gz = groundAt(f), onGround = f.z <= gz + 0.5 && f.vz <= 0;
     const c = { mx: 0, my: 0, aim: ang, attack: false, dash: false, ult: false, dashDir: null, jump: false, jumpPress: false, gust: null, pitch: 0, sprint: false, eat: false };
     st.launchT -= dt; st.gustT -= dt; st.strafeT -= dt;
+    trackVel(st, o, dt);
     if (st.strafeT <= 0) { st.strafe = Math.random() < 0.5 ? 1 : -1; st.strafeT = 1 + Math.random() * 2; }
 
     // defense: you are diving at it from above
@@ -1076,20 +1231,24 @@
       const radial = d > want + 15 ? 1 : d < want - 25 ? -0.6 : 0;
       c.mx = ux * radial - uy * st.strafe * 0.5; c.my = uy * radial + ux * st.strafe * 0.5;
       c.sprint = d > 250;
-      // launch up for a smash when close enough and a gust is ready
       // launch up for a smash when close enough and a gust is ready (calmer rivals wait longer between launches)
       if (f.gusts > 0 && f.gustCd <= 0 && st.launchT <= 0 && d < 240 && Math.random() < P.aggro * 1.2 * dt) {
         c.gust = 'self'; st.launchT = (2.5 + Math.random() * 2) / Math.max(0.4, P.aggro);
       }
       if (d <= f.weapon.range + o.r - 4 && Math.abs(angDiff(f.face, ang)) < f.weapon.arc / 2 && f.atkCd <= 0 && Math.random() < 4 * dt / Math.max(0.1, P.react)) c.attack = true;
+      // Zip dashes straight at you; Shade dashes to a spot behind your back
+      if (!c.dash && f.dashCd <= 0 && f.eatT <= 0 && Math.abs(o.z - f.z) < 60) {
+        if (P.dasher && d > 120 && d < 320 && Math.random() < 1.6 * dt) { c.dash = true; c.dashDir = ang + (Math.random() - 0.5) * 0.5; }
+        else if (P.ninja && d > 70 && d < 250 && Math.random() < (P.ninjaRate || 1.3) * dt) { c.dash = true; c.dashDir = Math.atan2(o.y - Math.sin(o.face) * 70 - f.y, o.x - Math.cos(o.face) * 70 - f.x); c.ninja = true; }
+      }
     } else {
       // in the air: steer toward where it last SAW you (updated after its reaction time, with some aiming error),
       // then hold attack to smash on the way down. Moving sideways makes it miss.
       st.tgtT = (st.tgtT || 0) - dt;
       if (st.tgtT <= 0 || st.tx == null) {
         st.tgtT = P.react + 0.12;
-        const err = P.aimErr * 150;
-        st.tx = o.x + (Math.random() - 0.5) * err; st.ty = o.y + (Math.random() - 0.5) * err;
+        const err = P.aimErr * 150, ahead = P.lead ? 0.45 : 0;   // Boom dives at where you are going
+        st.tx = o.x + st.vx * ahead + (Math.random() - 0.5) * err; st.ty = o.y + st.vy * ahead + (Math.random() - 0.5) * err;
       }
       const tx = st.tx - f.x, ty = st.ty - f.y, td = Math.hypot(tx, ty) || 1, lead = Math.min(1, td / 120);
       c.mx = tx / td * lead; c.my = ty / td * lead;
@@ -1100,7 +1259,7 @@
       if (P.aggro > 0.75 && f.gusts > 1 && f.gustCd <= 0 && f.vz < 80 && f.vz > -80 && f.z < 420 && Math.random() < P.aggro * 0.8 * dt * 10) c.gust = 'self';
     }
     if (onGround) st.tx = null;
-    if (S.match.pies.r > 0 && f.hp < f.max * 0.4 && d > 260 && onGround && f.eatT <= 0) c.eat = true;
+    if (S.match.pies.r > 0 && f.hp < f.max * (P.pieAt || 0.4) && d > 260 && onGround && f.eatT <= 0) c.eat = true;
     if (f.ult >= 100 && d < ULT_R - 30 && Math.abs(o.z - f.z) < 100) c.ult = true;
     // walls
     if (f.x < AR.x + 60) c.mx += 1; if (f.x > AR.x + AR.w - 60) c.mx -= 1;
@@ -1128,7 +1287,12 @@
   }
 
   function stepFighter(f, o, c, dt) {
-    f.atkCd -= dt; f.dashCd -= dt; f.flash -= dt; f.safe -= dt; f.sprintCd -= dt;
+    f.atkCd -= dt; f.dashCd -= dt; f.flash -= dt; f.safe -= dt; f.sprintCd -= dt; f.popT -= dt;
+    f.calm = (f.calm || 0) + dt;
+    if (f.ai && f.ai.regen && f.calm > 2 && f.hp > 0 && f.hp < f.max) {   // Mint: heals after 2 s without being hit
+      f.hp = Math.min(f.max, f.hp + f.ai.regen * dt);
+      if (Math.random() < dt * 6) spark(f.x + (Math.random() - 0.5) * 34, f.y + (Math.random() - 0.5) * 34, 30 + Math.random() * 70, 0, 0, 90, 0.6, '#34d399');
+    }
     if (f.swing > 0) f.swing -= dt;
     for (const t of f.trail) t.a -= dt * 2.5;
     f.trail = f.trail.filter(t => t.a > 0);
@@ -1156,9 +1320,13 @@
     }
 
     const aimLocked = f.aimT > 0 && f.aimT < (f.weapon.lock || 0);   // the aim stops following you just before the shot
-    if (f.ai) { if (!aimLocked) { const d = angDiff(c.aim, f.face), mx = f.ai.turn * dt; f.face += clamp(d, -mx, mx); } }
+    if (f.ai) { if (!aimLocked) { const d = angDiff(c.aim, f.face), mx = (f.burstN > 0 ? f.weapon.burstTurn : f.ai.turn) * dt; f.face += clamp(d, -mx, mx); } }
     else f.face = c.aim;
-    if (f.aimT > 0) { f.aimT -= dt; if (f.aimT <= 0) fireTwin(f); }
+    if (f.aimT > 0) { f.aimT -= dt; if (f.aimT <= 0) { if (f.weapon.burst) { f.burstN = f.weapon.burst; f.burstT = 0; } else fireTwin(f); } }
+    if (f.burstN > 0) {                  // a one-shot burst (Poo Poo Head): one ball every `rate` seconds
+      f.burstT -= dt;
+      while (f.burstT <= 0 && f.burstN > 0) { firePoo(f); f.burstN--; f.burstT += f.weapon.rate; }
+    }
 
     if (f.ultT > 0) {                    // charging a finisher: stand still
       f.ultT -= dt;
@@ -1166,6 +1334,7 @@
       return;
     }
     if (f.pending > 0) { f.pending -= dt; if (f.pending <= 0) meleeHit(f, o); }
+    if (S.f.over) return;                // that hit ended the round: nothing else starts (no dash, finisher or swing)
 
     // eating a Golden Pie: slow, no attacks, then heal + gold health
     const pies = S.match.pies;
@@ -1192,11 +1361,21 @@
       f.dashT -= dt;
       f.x += f.dashDx * DASH_SPEED * dt; f.y += f.dashDy * DASH_SPEED * dt;
       f.trail.push({ x: f.x, y: f.y, face: f.face, a: 0.45 });
+      if (f.dashT <= 0 && f.ninjaDash) {
+        // Shade's attack dash: she is invisible, so she can come out right behind your back, wherever you are looking now.
+        // (Just dashing there would not work: the straight line runs through you when you are facing her.)
+        // She needs a moment before she can strike or start a finisher (ninjaPause), so turning around fast wins the race.
+        // Her dodge dashes are plain dashes (no smoke, she stays visible), so a puff of smoke always means "behind you".
+        f.x = o.x - Math.cos(o.face) * 64; f.y = o.y - Math.sin(o.face) * 64; collide(f);
+        f.atkCd = Math.max(f.atkCd, f.ai.ninjaPause || 0); f.popT = f.ai.ninjaPause || 0;
+        f.ninjaDash = false;
+        poof(f);
+      }
     } else {
       let mx = c.mx, my = c.my;
       const l = Math.hypot(mx, my);
       if (l > 0) { mx /= l; my /= l; }
-      const sp = (f.ai ? f.ai.speed : PLAYER_SPEED) * (f.swing > 0 ? 0.7 : 1) * (f.aimT > 0 ? 0.35 : 1)
+      const sp = (f.ai ? f.ai.speed : PLAYER_SPEED) * (f.swing > 0 ? 0.7 : 1) * (f.aimT > 0 || f.burstN > 0 ? 0.35 : 1)
         * (f.sprint ? SPRINT_MUL : 1) * (f.eatT > 0 ? 0.4 : 1) * (f.draw > 0 ? 0.55 : 1)
         * (sky && f.z > groundAt(f) + 0.5 ? 0.55 : 1);   // Sky Smash: less control in the air (gliding is different)
       f.x += mx * sp * dt; f.y += my * sp * dt;
@@ -1204,7 +1383,11 @@
     }
     collide(f);
 
-    if (c.ult && f.ult >= 100 && f.eatT <= 0) {
+    // A finisher never starts in the middle of a dash (the fighter would freeze inside an untouchable dash, and Shade's
+    // warning ring would be hidden with her): the rival waits for its dash to end, and Shade for her pop-out pause.
+    // Your own F press just ends your dash.
+    if (c.ult && f.ult >= 100 && f.eatT <= 0 && !(f.ai && (f.dashT > 0 || f.popT > 0))) {
+      f.dashT = 0;
       if (o.ult >= 100) { startClash(f); return; }   // both finishers ready → clash
       f.ultT = ULT_WIND; f.draw = 0; sfx('charge');
       return;
@@ -1249,10 +1432,7 @@
       const dmg = Math.round((blocks - SKY.fallSafe) * SKY.fallDmg);
       f.hp = Math.max(0, f.hp - dmg); f.flash = 0.12;
       addNum(f, `Fall −${dmg}`, '#fca5a5', 6); sfx('hit');
-      if (f.hp <= 0) {
-        if (f.totem) revive(f);
-        else finishRound(f.side === 'p' ? 'r' : 'p', 'ko');
-      }
+      if (f.hp <= 0) knockedOut(f);
     }
     f.peak = gz; f.glide = false;
   }
@@ -1283,7 +1463,8 @@
       else {
         f.vz = Math.max(f.vz, 0) + SKY.gustLaunch * (0.4 + 0.6 * k);
         const dh = Math.hypot(f.x - x, f.y - y) || 1;
-        f.kvx += (f.x - x) / dh * SKY.gustPush * k; f.kvy += (f.y - y) / dh * SKY.gustPush * k;
+        const push = SKY.gustPush * k * ((f.ai && f.ai.heavy) || 1);   // Brick is hard to push
+        f.kvx += (f.x - x) / dh * push; f.kvy += (f.y - y) / dh * push;
       }
       f.peak = f.z; f.glide = false;
       if (f !== owner) hit(f, SKY.gustDmg, owner, 0, 0, 0);
@@ -1293,12 +1474,20 @@
   }
 
   function startDash(f, c) {
+    if (S.f && S.f.over) return;         // no new dash once the round is over (Shade would stay vanished through the replay)
     let dx = c.mx, dy = c.my;
     if (c.dashDir != null) { dx = Math.cos(c.dashDir); dy = Math.sin(c.dashDir); }
     if (!dx && !dy) { dx = Math.cos(f.face); dy = Math.sin(f.face); }
     const l = Math.hypot(dx, dy) || 1;
     f.dashDx = dx / l; f.dashDy = dy / l; f.dashT = DASH_T; f.dashCd = DASH_CD;
+    f.ninjaDash = !!(c.ninja && f.ai && f.ai.ninja);   // Shade's attack dash (not a dodge): she comes out behind you
+    if (f.ninjaDash) poof(f);
     sfx('dash');
+  }
+  // Shade vanishes in a puff of smoke for her attack dash (the 3D view hides her) and reappears in another
+  function poof(f) {
+    if (!S.f) return;
+    for (let i = 0; i < 14; i++) spark(f.x, f.y, 30 + Math.random() * 60, (Math.random() - 0.5) * 170, (Math.random() - 0.5) * 170, 40 + Math.random() * 90, 0.5, i % 2 ? '#a78bfa' : '#52525b');
   }
 
   function attack(f) {
@@ -1309,6 +1498,7 @@
       sfx('swing');
     } else if (w.oneShot) {
       f.aimT = w.charge;          // glow + aim line first, then fire (see stepFighter)
+      if (w.burst) f.atkCd = w.charge + w.burst * w.rate + w.cd * (f.ai ? f.ai.cdMul : 1);   // spin up, fire the burst, cool down
       sfx('charge');
     } else {
       const pow = f.ai ? f.ai.power : 1, n = w.pellets || 1;
@@ -1340,6 +1530,16 @@
     sfx('boom');
   }
 
+  // Poo Poo Head's minigun: one poo ball per shot, a little spread; one hit knocks you out (dodging or a pillar saves you)
+  function firePoo(f) {
+    const w = f.weapon, a = f.face + (Math.random() - 0.5) * w.spread, cx = Math.cos(a), cy = Math.sin(a);
+    S.f.proj.push({ kind: 'poo', x: f.x + Math.cos(f.face) * 44, y: f.y + Math.sin(f.face) * 44, vx: cx * w.speed, vy: cy * w.speed, owner: f,
+      dmg: Infinity, life: w.life, spin: Math.random() * 6, knock: w.knock });
+    f.swing = 0.08; f.swingMax = 0.08;
+    S.f.shake = Math.min(6, S.f.shake + 0.6);
+    sfx('shot');
+  }
+
   // Gravity Mace. Returns true when it reached the rival (hit or dodged), so an armed smash is used up.
   function maceHit(f, o, armed) {
     const w = f.weapon, dx = o.x - f.x, dy = o.y - f.y, d = Math.hypot(dx, dy) || 1, dz = f.z - o.z;
@@ -1347,11 +1547,12 @@
     if (!(armed && dz > 40) && Math.abs(angDiff(Math.atan2(dy, dx), f.swingDir)) > w.arc / 2 + Math.atan2(o.r, d)) return false;
     const blocks = f.vz < 0 ? Math.max(0, (f.peak - f.z) / SKY.block) : 0;
     const bonus = blocks >= 1 ? smashBonus(blocks) : 0;
-    const dmg = Math.round((w.dmg + bonus) * (f.ai ? f.ai.power : 1));
+    // Poo Poo Head's mace SMASH (a dive from 1+ block up) knocks you out in one hit, like his minigun
+    const dmg = f.ai && f.ai.smashKO && bonus > 0 ? Infinity : Math.round((w.dmg + bonus) * (f.ai ? f.ai.power : 1));
     if (armed) { f.swing = SWING_T; f.swingMax = SWING_T; f.swingDir = Math.atan2(dy, dx); f.atkCd = w.cd; }
     const landed = hit(o, dmg, f, dx / d, dy / d, w.knock + bonus * 0.4);
     if (landed && bonus > 0) {           // SMASH: big hit, shockwave, you bounce off and your fall is used up
-      addNum(o, `SMASH! ${dmg}`, '#c4b5fd', 34);
+      addNum(o, Number.isFinite(dmg) ? `SMASH! ${dmg}` : 'POO SMASH!', '#c4b5fd', 34);
       S.f.fx.push({ type: 'ring', x: o.x, y: o.y, r: 10, max: 120 + blocks * 8, t: 0.5, life: 0.5, color: '#a78bfa' });
       for (let i = 0; i < 22; i++) spark(o.x, o.y, o.z + 40, (Math.random() - 0.5) * 420, (Math.random() - 0.5) * 420, Math.random() * 380, 0.55, i % 2 ? '#c4b5fd' : '#f5f3ff');
       S.f.shake = 14; sfx('blast');
@@ -1401,8 +1602,10 @@
     }
     target.hp = Math.max(0, target.hp - d);
     target.flash = 0.12;
-    target.x += nx * knock; target.y += ny * knock; collide(target);
-    if (target.z <= groundAt(target) + 0.5) target.vz = Math.max(target.vz, 120 + knock * 2);   // knockback pops them up a little
+    target.calm = 0;                                // Mint only heals while nobody is hitting her (shield hits count)
+    const kb = knock * ((target.ai && target.ai.heavy) || 1);   // Brick hardly moves when hit
+    target.x += nx * kb; target.y += ny * kb; collide(target);
+    if (target.z <= groundAt(target) + 0.5) target.vz = Math.max(target.vz, 120 + kb * 2);   // knockback pops them up a little
     src.combo++; target.combo = 0;
     src.ult = Math.min(100, src.ult + d * ULT_GAIN_DEAL);
     target.ult = Math.min(100, target.ult + d * ULT_GAIN_TAKE);
@@ -1414,9 +1617,18 @@
     }
     F.shake = Math.min(10, F.shake + 2 + Math.min(d, 40) * 0.25);
     sfx('hit');
-    if (target.hp <= 0 && target.totem) revive(target);
-    else if (target.hp <= 0) finishRound(src.side, 'ko');
+    if (target.hp <= 0) knockedOut(target);
     return true;
+  }
+
+  // Someone is down to 0 health. A Tiki Totem, one of Poo Poo Head's comebacks or one of your extra lives
+  // (the prize for beating him) brings them back; otherwise the round is over.
+  function knockedOut(f) {
+    const m = S.match;
+    if (f.totem) revive(f);
+    else if (f.side === 'r' && m.revives > 0) { m.revives--; pooRevive(f); }
+    else if (f.side === 'p' && m.lives > 0) { m.lives--; extraLife(f); }
+    else finishRound(f.side === 'p' ? 'r' : 'p', 'ko');
   }
 
   // Tiki Totem: back up with half health, safe for a moment, totem used up.
@@ -1436,6 +1648,38 @@
     sfx('revive');
   }
 
+  // Poo Poo Head gets back up (a few times per match), with part of his health and a moment where he can't be hit.
+  function pooRevive(f) {
+    const F = S.f, P = f.ai;
+    f.hp = Math.round(f.max * (P.reviveHp || 0.5));
+    f.safe = P.reviveSafe || TOTEM_SAFE; f.ultT = 0; f.pending = 0; f.aimT = 0; f.burstN = 0;
+    F.fx.push({ type: 'ring', x: f.x, y: f.y, r: 10, max: 130, t: 0.7, life: 0.7, color: '#a16207' });
+    F.fx.push({ type: 'ring', x: f.x, y: f.y, r: 10, max: 80, t: 0.5, life: 0.5, color: '#a3e635' });
+    for (let i = 0; i < 30; i++) {
+      const a = Math.random() * Math.PI * 2, sp = 80 + Math.random() * 240;
+      spark(f.x, f.y, 50, Math.cos(a) * sp, Math.sin(a) * sp, 150 + Math.random() * 220, 0.5 + Math.random() * 0.5, i % 3 ? '#92400e' : '#a3e635');
+    }
+    const left = S.match.revives;
+    addNum(f, left ? `POO REVIVE! ${left} left` : 'POO REVIVE! Last one!', '#bef264', 30);
+    F.shake = 9;
+    sfx('revive');
+  }
+
+  // Extra life (the prize for beating Poo Poo Head): back up with full health and a short safe time.
+  function extraLife(f) {
+    const F = S.f;
+    f.hp = f.max; f.safe = 1.6; f.ultT = 0; f.pending = 0; f.eatT = 0; f.draw = 0; f.glide = false;
+    F.fx.push({ type: 'ring', x: f.x, y: f.y, r: 10, max: 120, t: 0.6, life: 0.6, color: '#f87171' });
+    for (let i = 0; i < 24; i++) {
+      const a = Math.random() * Math.PI * 2, sp = 80 + Math.random() * 220;
+      spark(f.x, f.y, 40, Math.cos(a) * sp, Math.sin(a) * sp, 150 + Math.random() * 200, 0.5 + Math.random() * 0.4, i % 2 ? '#fde047' : '#f87171');
+    }
+    const left = S.match.lives;
+    addNum(f, `EXTRA LIFE! ${left} left`, '#fca5a5', 30);
+    F.shake = 8;
+    sfx('revive');
+  }
+
   // The Dude's kill effect: rainbow unicorns burst out of whoever he knocked out.
   function unicornBurst(x, y) {
     const F = S.f;
@@ -1449,6 +1693,22 @@
       spark(x, y, 50, Math.cos(a) * sp, Math.sin(a) * sp, 100 + Math.random() * 300, 0.6 + Math.random() * 0.6, RAINBOW[i % RAINBOW.length]);
     }
     if (!save.mute) [523, 659, 784, 1047, 1319].forEach((hz, i) => setTimeout(() => tone(hz), i * 90));
+  }
+
+  // Poo Poo Head's kill effect: a fountain of poo swirls bursts out of whoever he knocked out, inside a green stink cloud.
+  function pooBurst(x, y) {
+    const F = S.f;
+    F.fx.push({ type: 'ring', x, y, r: 10, max: 210, t: 1.3, life: 1.3, color: '#84cc16' });
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2 + Math.random() * 0.4, sp = 60 + Math.random() * 120;
+      F.unis.push({ emoji: '💩', grav: 430, x, y, h: 60, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vh: 260 + Math.random() * 230,
+        t: 0, life: 2.7 + Math.random() * 0.6, size: 30 + Math.random() * 16, wob: Math.random() * 6, trail: [] });
+    }
+    for (let i = 0; i < 40; i++) {
+      const a = Math.random() * Math.PI * 2, sp = 60 + Math.random() * 240;
+      spark(x, y, 50, Math.cos(a) * sp, Math.sin(a) * sp, 100 + Math.random() * 300, 0.6 + Math.random() * 0.6, i % 3 ? '#92400e' : '#a3e635');
+    }
+    if (!save.mute) [392, 330, 262, 196, 131].forEach((hz, i) => setTimeout(() => tone(hz), i * 120));   // a sad little "plop plop plop"
   }
 
   function tone(hz) {
@@ -1474,11 +1734,20 @@
   // floating text over a fighter (for you it shows under the crosshair instead)
   function addNum(f, text, color, dh = 0) { S.f.nums.push({ x: f.x, y: f.y, h: 104 + dh, who: f.side, text, color, t: 0.9 }); }
 
-  const PROJ_R = { ball: 14, die: 7, bolt: 5, pellet: 4, rail: 5, arrow: 5, rocket: 8 };
+  const PROJ_R = { ball: 14, die: 7, bolt: 5, pellet: 4, rail: 5, arrow: 5, rocket: 8, poo: 7 };
 
-  // rockets explode: whoever is inside the blast gets hit (the shooter is safe)
+  // Boom's bomb: sits on the floor blinking, then blows up (same blast as a rocket, a bit bigger)
+  const BOMB = { fuse: 1.1, dmg: 30, splash: 100, knock: 70 };
+  function dropBomb(f) {
+    S.f.proj.push({ kind: 'bomb', x: f.x, y: f.y, h: 10, vx: 0, vy: 0, owner: f, dmg: BOMB.dmg, splash: BOMB.splash, knock: BOMB.knock, life: BOMB.fuse, fuse: BOMB.fuse, spin: 0,
+      reach: BOMB.splash + 22 });   // explode() hits Boom's rival (never Boom) if their middle is within splash + body radius (22): the 3D ring is drawn there
+    addNum(f, '💣 BOMB!', '#fbbf24', 12);
+    sfx('dash');
+  }
+
+  // rockets (and bombs) explode: whoever is inside the blast gets hit (the shooter is safe)
   function explode(p) {
-    const F = S.f, w = p.owner.weapon && p.owner.weapon.splash ? p.owner.weapon : WEAPONS.rocket;
+    const F = S.f, w = p.splash ? p : p.owner.weapon && p.owner.weapon.splash ? p.owner.weapon : WEAPONS.rocket;
     F.fx.push({ type: 'ring', x: p.x, y: p.y, r: 10, max: w.splash, t: 0.4, life: 0.4, color: '#fb923c' });
     for (let i = 0; i < 18; i++) spark(p.x, p.y, 50, (Math.random() - 0.5) * 420, (Math.random() - 0.5) * 420, Math.random() * 360, 0.45, i % 2 ? '#fde047' : '#f97316');
     F.shake = Math.min(12, F.shake + 6);
@@ -1500,6 +1769,7 @@
         if (pop) { p.dead = true; burst(p.x, p.y, Math.max(0, p.h), p.owner, false); }
         continue;
       }
+      if (p.kind === 'bomb') { if (p.life <= 0) { p.dead = true; explode(p); } continue; }   // only the fuse sets it off
       const pr = PROJ_R[p.kind] || 7, big = p.kind === 'ball';
       if (p.trail) { p.trail.push({ x: p.x, y: p.y }); if (p.trail.length > 12) p.trail.shift(); }
       let dead = p.life <= 0 || p.x < AR.x || p.x > AR.x + AR.w || p.y < AR.y || p.y > AR.y + AR.h;
@@ -1538,6 +1808,7 @@
     for (const u of F.unis) {
       u.t += dt;
       u.x += u.vx * dt; u.y += u.vy * dt; u.h += u.vh * dt + Math.sin(u.t * 7 + u.wob) * 30 * dt;
+      if (u.grav) { u.vh -= u.grav * dt; if (u.h < 10) { u.h = 10; u.vh = Math.abs(u.vh) * 0.45; u.vx *= 0.7; u.vy *= 0.7; } }   // poo swirls fall and bounce
       u.trail.push({ x: u.x, y: u.y, h: u.h }); if (u.trail.length > 16) u.trail.shift();
     }
     F.unis = F.unis.filter(u => u.t < u.life);
@@ -1555,7 +1826,11 @@
     F.time -= dt;
     if (F.time <= 0) {
       F.time = 0;
-      const pp = F.p.hp / F.p.max, rr = F.r.hp / F.r.max;
+      // more health left wins. Unused revives (Poo Poo Head: half a health bar each) and prize extra lives count as health,
+      // so you can't beat him by hitting once and running out the clock. Extra lives are a full bar each against normal
+      // rivals, but against a boss who revives they count the same as his revives (else 3 lives beat his 5 without a hit).
+      const m = S.match, lifeW = m.rival.revives ? (m.rival.reviveHp || 0.5) : 1;
+      const pp = F.p.hp / F.p.max + (m.lives || 0) * lifeW, rr = F.r.hp / F.r.max + (m.revives || 0) * (m.rival.reviveHp || 0);
       finishRound(pp > rr ? 'p' : rr > pp ? 'r' : null, 'time');
       return;
     }
@@ -1564,7 +1839,7 @@
     if (S.mode !== 'fight' || F.over) return;
     stepFighter(F.r, F.p, rc, dt);
     if (S.mode !== 'fight' || F.over) return;
-    separate(F.p, F.r);
+    if (!(F.r.ninjaDash && F.r.dashT > 0)) separate(F.p, F.r);   // Shade's attack dash goes through you without shoving you
     updateProjectiles(dt);
     updateFx(dt);
   }
@@ -1573,9 +1848,12 @@
     const F = S.f;
     if (!F || F.over) return;
     F.over = { winner, how, t: 2.2 };
-    F.p.ultT = 0; F.r.ultT = 0; F.p.pending = 0; F.r.pending = 0; F.r.aimT = 0;
+    F.p.ultT = 0; F.r.ultT = 0; F.p.pending = 0; F.r.pending = 0; F.r.aimT = 0; F.r.burstN = 0;
+    for (const f of [F.p, F.r]) { if (f.dashT > 0 && f.ninjaDash) poof(f); f.dashT = 0; f.ninjaDash = false; }
     // the Dude's kill effect
-    if (how === 'ko' && winner === 'r' && S.match.rival.killFx === 'unicorns') { unicornBurst(F.p.x, F.p.y); F.over.t = 3.4; }
+    const fx = how === 'ko' && winner === 'r' ? S.match.rival.killFx : null;
+    if (fx === 'unicorns') { unicornBurst(F.p.x, F.p.y); F.over.t = 3.4; }
+    if (fx === 'poo') { pooBurst(F.p.x, F.p.y); F.over.t = 3.4; }
     const m = S.match;
     if (winner) m.wins[winner]++;
     m.results.push(winner);
@@ -1591,7 +1869,7 @@
   // ------------------------------------------------------------------ clash
   function startClash(initiator) {
     const F = S.f, m = S.match, r = m.rival;
-    F.p.ultT = 0; F.r.ultT = 0; F.r.aimT = 0;
+    F.p.ultT = 0; F.r.ultT = 0; F.r.aimT = 0; F.r.burstN = 0;
     const prob = takeClashProblem(), step = prob.steps[0];
     // both of you get the same reading time first; the rival only starts thinking after it (difficulty changes its speed)
     const aiT = (5 + plain(stemOf(prob).en).length / 40) * r.clashSpeed;
@@ -1692,7 +1970,7 @@
     const W_ = cl.winner === 'p' ? F.p : F.r, L = cl.winner === 'p' ? F.r : F.p;
     const dx = L.x - W_.x, dy = L.y - W_.y, d = Math.hypot(dx, dy) || 1;
     F.fx.push({ type: 'ring', x: L.x, y: L.y, r: 10, max: 120, t: 0.45, life: 0.45, color: W_.look.glow || W_.look.body });
-    L.dashT = 0;
+    L.dashT = 0; L.ninjaDash = false;
     hit(L, CLASH_DMG, W_, dx / d, dy / d, 60, true);
     W_.ult = 0; L.ult = 0;
     S.cl = null;
@@ -1721,19 +1999,34 @@
     save.coins += coins; store.set('coins', save.coins);
     const newlyBeaten = won && !save.beaten.includes(m.rival.id);
     if (newlyBeaten) { save.beaten.push(m.rival.id); store.set('beaten', save.beaten); }
+    const wasReady = pooReady(), newlyHard = won && m.diff === 'hard' && !save.beatenHard.includes(m.rival.id);
+    if (newlyHard) { save.beatenHard.push(m.rival.id); store.set('beatenHard', save.beatenHard); }
+    if (m.reward) { save.reward = null; store.set('reward', null); }      // the prize lasts one match
+    const prize = won && m.rival.id === 'poo';
+    if (prize) { save.reward = { lives: 3, infinite: true }; store.set('reward', save.reward); }
     const entry = { name: save.name || 'Player', rival: m.rival.name, sec: m.sec.id, diff: m.diff, won, score, acc: mt.acc, avg: mt.avg, rounds: `${m.wins.p}–${m.wins.r}`, date: Date.now() };
     save.board.push(entry);
     save.board.sort((a, b) => b.score - a.score || b.acc - a.acc);
     save.board = save.board.slice(0, 30);
     store.set('board', save.board);
+    if (window.DivisDB) DivisDB.addMatch({   // this player's match history (db.js), shown under History & prizes
+      t: entry.date, mode: m.mode, rival: m.rival.id, rivalName: m.rival.name, sec: m.sec.id, diff: m.diff, real: !!save.real,
+      won, draw: m.wins.p === m.wins.r, rounds: entry.rounds, score, acc: mt.acc, avg: mt.avg, steps: mt.n, first: mt.first,
+      clashes: m.clashes.length, clashWins, coins, balance: save.coins, weapons: [...m.owned.p],
+      prizes: [newlyBeaten && 'beat', newlyHard && 'hard', prize && 'reward', m.reward && 'used'].filter(Boolean),
+      missed: m.steps.filter(s => !s.first).slice(0, 8)
+        .map(s => ({ src: srcLabel(s.pid), q: plain((s.prompt || {}).en || '').slice(0, 200), a: plain((s.takeaway || {}).en || '').slice(0, 200) })),
+    });
 
     S.mode = 'summary';
     showOverlay('summary');
     $('sm-result').textContent = won ? 'Victory!' : m.wins.p === m.wins.r ? 'Draw' : 'Defeated';
     $('sm-result').style.color = won ? 'var(--good)' : 'var(--bad)';
     $('sm-sub').textContent = `Rounds ${m.wins.p}–${m.wins.r} against ${m.rival.name} · Section ${m.sec.id} ${m.sec.title.en}`
-      + (newlyBeaten && m.rival.secret ? ' · You beat the secret boss!' : '')
-      + (newlyBeaten && !m.rival.secret && allBeaten() && !save.secret ? ' · Every rival beaten… something in the lobby just woke up.' : '');
+      + (newlyBeaten && m.rival.secret && !prize ? ' · You beat the secret boss!' : '')
+      + (newlyBeaten && DUDE_GOAL.includes(m.rival.id) && allBeaten() && !save.secret ? ' · Pip, Nova, Blitz and Sigma beaten… something in the lobby just woke up.' : '')
+      + (newlyHard && !wasReady && pooReady() && !save.poo ? ' · You beat everyone on Hard… something stinky is hiding in the lobby.' : '')
+      + (prize ? ' · YOU BEAT POO POO HEAD! Your next match: 3 extra lives and infinite credits.' : '');
     $('sm-coins').textContent = `+${coins} coins · ● ${save.coins}`;
     $('sm-tiles').innerHTML = [
       [score, 'Math score'],
@@ -1750,6 +2043,9 @@
   }
 
   // ------------------------------------------------------------------ input
+  const HOTKEYS = '1234567890-=';             // weapon slots 1-12 on the hotbar
+  // the same keys by position on the keyboard, so they still work while Shift (sprint) is held
+  const SLOT_CODES = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus', 'Equal'];
   const MOVE_KEYS = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'j', ' ', 'shift']);
   let lastW = 0;
   window.addEventListener('keydown', e => {
@@ -1766,7 +2062,8 @@
         if (k === 'g') input.gustQ = 'aim';
         if (k === 'v') input.gustQ = 'self';
       }
-      if (/^[1-9]$/.test(k) && S.f) switchWeapon(S.f.p, hotbar('p')[Number(k) - 1]);
+      const slot = SLOT_CODES.includes(e.code) ? SLOT_CODES.indexOf(e.code) : k.length === 1 ? HOTKEYS.indexOf(k) : -1;   // (e.key: number pad)
+      if (slot >= 0 && S.f) switchWeapon(S.f.p, hotbar('p')[slot]);
       if (k === 'escape' || k === 'p') pause();
       return;
     }
@@ -1821,6 +2118,12 @@
         c.fillStyle = '#18181b'; roundRect(c, 46, 15 * s - 9, 10, 18, 3); c.fill();
         c.fillStyle = '#fb923c'; c.fillRect(20, 15 * s - 7, 4, 14); c.fillRect(32, 15 * s - 7, 4, 14);
       }
+    } else if (w.id === 'poogun') {               // bronze barrels, gold band, toilet-paper-roll drum
+      c.fillStyle = '#78350f'; roundRect(c, 4, 5, 22, 18, 4); c.fill();
+      c.fillStyle = '#92400e'; for (const y of [9, 14, 19]) { roundRect(c, 24, y - 2, 36, 4, 2); c.fill(); }
+      c.fillStyle = '#facc15'; c.fillRect(46, 6, 3, 16);
+      c.fillStyle = '#f8fafc'; c.beginPath(); c.arc(13, 2, 7, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#9ca3af'; c.beginPath(); c.arc(13, 2, 2.5, 0, Math.PI * 2); c.fill();
     }
     c.restore();
   }
@@ -1834,6 +2137,24 @@
       c.strokeStyle = '#451a03'; c.lineWidth = 2; c.stroke();
       c.fillStyle = '#fef3c7'; c.fillRect(-9, by - 4, 6, 4); c.fillRect(3, by - 4, 6, 4);
       c.fillStyle = '#451a03'; c.fillRect(-5, by + 2, 10, 3);
+    }
+    c.restore();
+  }
+
+  // a cartoon poo swirl seen from the side: three stacked blobs and a curl on top (Poo Poo Head's button and HUD)
+  function drawPoo(c, x, y, s, face = true) {
+    c.save(); c.translate(x, y); c.scale(s, s);
+    c.lineWidth = 2; c.strokeStyle = '#451a03';
+    for (const [by, rx, ry, col] of [[12, 20, 9, '#78350f'], [2, 15, 8, '#92400e'], [-7, 10, 6.5, '#a16207']]) {
+      c.fillStyle = col; c.beginPath(); c.ellipse(0, by, rx, ry, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+    }
+    c.fillStyle = '#a16207'; c.beginPath(); c.moveTo(-3, -11); c.quadraticCurveTo(4, -23, 9, -15); c.quadraticCurveTo(3, -14, 3, -10); c.closePath(); c.fill(); c.stroke();
+    if (face) {
+      for (const ex of [-6, 6]) {
+        c.fillStyle = '#fff'; c.beginPath(); c.arc(ex, 1, 3.6, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#111'; c.beginPath(); c.arc(ex + 0.8, 1.4, 1.7, 0, Math.PI * 2); c.fill();
+      }
+      c.strokeStyle = '#fef3c7'; c.lineWidth = 1.8; c.beginPath(); c.arc(0, 9, 6, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke();
     }
     c.restore();
   }
@@ -1852,10 +2173,20 @@
     c.shadowBlur = 0;
     c.fillStyle = L.accent;
     for (const s of [-1, 1]) { c.beginPath(); c.arc(15, 14 * s, 5.5, 0, Math.PI * 2); c.fill(); c.stroke(); }
-    c.fillStyle = L.accent; c.beginPath(); c.arc(0, 0, 12, 0, Math.PI * 2); c.fill();
-    c.fillStyle = L.rim; c.beginPath(); c.arc(0, 0, 12, Math.PI / 2, Math.PI * 1.5); c.closePath(); c.fill();
-    c.fillStyle = '#0f172a';
-    c.beginPath(); c.arc(7, -4.5, 2, 0, Math.PI * 2); c.arc(7, 4.5, 2, 0, Math.PI * 2); c.fill();
+    if (L.poo) {                                  // Poo Poo Head from above: a brown swirl with big eyes
+      for (const [r, col] of [[13, '#78350f'], [9.5, '#92400e'], [6, '#a16207']]) { c.fillStyle = col; c.beginPath(); c.arc(-1, 0, r, 0, Math.PI * 2); c.fill(); c.stroke(); }
+      c.fillStyle = '#a16207'; c.beginPath(); c.arc(-2, 0, 2.6, 0, Math.PI * 2); c.fill();
+      for (const s of [-1, 1]) {
+        c.fillStyle = '#fff'; c.beginPath(); c.arc(9, 5 * s, 3.2, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#111'; c.beginPath(); c.arc(10.2, 5 * s, 1.6, 0, Math.PI * 2); c.fill();
+      }
+    } else {
+      c.fillStyle = L.accent; c.beginPath(); c.arc(0, 0, 12, 0, Math.PI * 2); c.fill();
+      c.fillStyle = L.rim; c.beginPath(); c.arc(0, 0, 12, Math.PI / 2, Math.PI * 1.5); c.closePath(); c.fill();
+      c.fillStyle = '#0f172a';
+      c.beginPath(); c.arc(7, -4.5, 2, 0, Math.PI * 2); c.arc(7, 4.5, 2, 0, Math.PI * 2); c.fill();
+    }
+    if (L.hat) drawHat(c, L.hat);
     if (L.shades) {                               // the Dude's sunglasses
       c.fillStyle = '#020617';
       for (const s of [-1, 1]) { c.beginPath(); c.ellipse(7.5, 4.8 * s, 2.8, 3.8, 0, 0, Math.PI * 2); c.fill(); }
@@ -1863,6 +2194,34 @@
       c.fillStyle = 'rgba(255,255,255,.7)'; c.fillRect(8.4, -7, 1, 2); c.fillRect(8.4, 2.6, 1, 2);
     }
     c.restore();
+  }
+
+  // the new rivals' headgear seen from above (the head faces +x)
+  function drawHat(c, hat) {
+    const circle = (x, y, r) => { c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); };
+    c.lineWidth = 2;
+    if (hat === 'hardhat') {
+      c.fillStyle = '#facc15'; c.strokeStyle = '#a16207'; circle(1, 0, 14.5); c.fill(); c.stroke();
+      circle(0, 0, 11); c.stroke(); c.beginPath(); c.moveTo(-11, 0); c.lineTo(11, 0); c.stroke();
+    } else if (hat === 'headband') {
+      c.strokeStyle = '#fff'; c.lineWidth = 3.4; circle(0, 0, 11.5); c.stroke();
+      c.beginPath(); c.moveTo(-11, -1); c.lineTo(-22, -6); c.moveTo(-11, 1); c.lineTo(-21, 5); c.stroke();
+    } else if (hat === 'crest') {                  // Polly: three parrot feathers fanned out behind the head
+      for (const [col, a] of [['#ef4444', -0.5], ['#facc15', 0], ['#3b82f6', 0.5]]) {
+        c.save(); c.rotate(Math.PI + a); c.fillStyle = col; c.beginPath(); c.ellipse(10, 0, 8, 3, 0, 0, Math.PI * 2); c.fill(); c.restore();
+      }
+    } else if (hat === 'goggles') {
+      c.strokeStyle = '#292524'; c.lineWidth = 2.4; circle(0, 0, 11.6); c.stroke();
+      for (const s of [-1, 1]) { c.fillStyle = '#fbbf24'; c.strokeStyle = '#b45309'; c.lineWidth = 2; circle(6, 5 * s, 3.6); c.fill(); c.stroke(); }
+    } else if (hat === 'mask') {
+      c.fillStyle = '#18181b'; c.beginPath(); c.arc(0, 0, 12.2, -1.25, 1.25); c.closePath(); c.fill();
+      c.strokeStyle = '#a78bfa'; c.lineWidth = 3; circle(0, 0, 11.6); c.stroke();
+      c.beginPath(); c.moveTo(-11, -1); c.lineTo(-22, -5); c.moveTo(-11, 1); c.lineTo(-22, 4); c.stroke();
+      c.fillStyle = '#fff'; for (const s of [-1, 1]) { c.fillRect(6.5, 4.5 * s - 1, 3.5, 2); }
+    } else if (hat === 'medic') {
+      c.fillStyle = '#f8fafc'; c.strokeStyle = '#0f766e'; circle(0, 0, 12.6); c.fill(); c.stroke();
+      c.fillStyle = '#10b981'; c.fillRect(-2, -6.5, 4, 13); c.fillRect(-6.5, -2, 13, 4);
+    }
   }
 
   function drawPortrait(canvas, look, weaponId, scale) {
@@ -1895,7 +2254,8 @@
       c.fillText(s.name, nx, 30);
       const nw = c.measureText(s.name).width;
       c.font = '600 13px system-ui, sans-serif'; c.fillStyle = '#94a3c9';
-      c.fillText(`${f.weapon.name}${f.shield > 0 ? ' · shield ' + Math.ceil(f.shield) : ''}${f.totem ? ' · Tiki Totem' : ''}`, s.right ? nx - nw - 12 : nx + nw + 12, 30);
+      const extra = s.right ? (m.rival.revives ? ` · 💩 revives × ${m.revives}` : '') : (m.lives > 0 ? ` · ❤ extra lives × ${m.lives}` : '');
+      c.fillText(`${f.weapon.name}${f.shield > 0 ? ' · shield ' + Math.ceil(f.shield) : ''}${f.totem ? ' · Tiki Totem' : ''}${extra}`, s.right ? nx - nw - 12 : nx + nw + 12, 30);
       bar(c, s.x, 40, 440, 18, f.hp / f.max, f.hp / f.max > 0.3 ? (s.right ? '#fb7185' : '#4ade80') : '#f87171', '#1b2650', s.right);
       if (f.shield > 0) bar(c, s.right ? s.x + 440 - 440 * f.shield / f.max : s.x, 40, 440 * f.shield / f.max, 5, 1, '#67e8f9', 'rgba(0,0,0,0)', s.right);
       c.font = '800 12px system-ui, sans-serif'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.7)'; c.fillStyle = '#fff';
@@ -1920,7 +2280,7 @@
     c.textAlign = 'left'; c.font = '600 12px system-ui, sans-serif'; c.fillStyle = 'rgba(203,213,225,.8)';
     c.fillText(isSky()
       ? 'Mouse look · WASD move · right-click / G gust · look down or V = launch up · Space in air = glider · hold click while falling = SMASH · Q dash · R eat · F finisher'
-      : 'Mouse look · WASD move · Space jump · Shift sprint · Q dash · click attack · 1–9 weapons · R eat · F finisher · Esc pause', 16, 100);
+      : 'Mouse look · WASD move · Space jump · Shift sprint · Q dash · click attack · 1–9 0 - = weapons · R eat · F finisher · Esc pause', 16, 100);
   }
 
   function banner(c, big, small, color) {
@@ -1958,7 +2318,7 @@
       c.globalAlpha = Math.min(1, k * 2); drawTotem(c, q.x, q.y, clamp(1.6 * q.s, 0.4, 3)); c.globalAlpha = 1;
     }
     const r = F.r, tag = P3(r.x, 124, r.y);
-    if (tag.on && !F.over) {
+    if (tag.on && !F.over && !(r.ninjaDash && r.dashT > 0)) {   // (no name tag while Shade is vanished)
       c.font = '700 14px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'bottom';
       c.fillStyle = '#fecdd3'; c.strokeStyle = 'rgba(0,0,0,.6)'; c.lineWidth = 3;
       c.strokeText(S.match.rival.name, tag.x, tag.y); c.fillText(S.match.rival.name, tag.x, tag.y);
@@ -1983,7 +2343,10 @@
       const pts = u.trail.map(t => P3(t.x, t.h, t.y)).filter(q => q.on);
       c.globalAlpha = 0.85 * k; c.lineCap = 'round';
       const stripe = clamp(4 * head.s, 1.5, 7);
-      RAINBOW.forEach((col, j) => {
+      if (u.emoji) {                               // poo swirls leave little green stink puffs
+        c.fillStyle = 'rgba(163,230,53,.45)';
+        pts.forEach((q, i) => { if (i % 3) return; c.beginPath(); c.arc(q.x, q.y, stripe * 1.2, 0, Math.PI * 2); c.fill(); });
+      } else RAINBOW.forEach((col, j) => {
         c.strokeStyle = col; c.lineWidth = stripe; c.beginPath();
         pts.forEach((q, i) => { const off = (j - 3) * stripe; if (i) c.lineTo(q.x, q.y + off); else c.moveTo(q.x, q.y + off); });
         c.stroke();
@@ -1992,7 +2355,7 @@
       const prev = pts.length > 1 ? pts[pts.length - 2] : head;
       c.save(); c.translate(head.x, head.y); if (head.x > prev.x) c.scale(-1, 1);
       c.font = `${Math.round(clamp(u.size * head.s * 1.2, 18, 96))}px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
-      c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('🦄', 0, 0);
+      c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(u.emoji || '🦄', 0, 0);
       c.restore();
     }
     c.globalAlpha = 1; c.lineCap = 'butt';
@@ -2040,11 +2403,14 @@
     c.fillStyle = 'rgba(30,42,80,.9)'; c.fillRect(x0, y0, mw, mh);
     c.fillStyle = '#64748b';
     for (const pl of PILLARS) { c.beginPath(); c.arc(X(pl.x), Y(pl.y), pl.r * s, 0, Math.PI * 2); c.fill(); }
-    if (r.aimT > 0 && r.weapon.oneShot) {
-      c.strokeStyle = 'rgba(248,113,113,.95)'; c.lineWidth = 2;
+    if ((r.aimT > 0 || r.burstN > 0) && r.weapon.oneShot) {
+      c.strokeStyle = r.weapon.burst ? 'rgba(163,230,53,.95)' : 'rgba(248,113,113,.95)'; c.lineWidth = 2;
       c.beginPath(); c.moveTo(X(r.x), Y(r.y)); c.lineTo(X(r.x + Math.cos(r.face) * 1300), Y(r.y + Math.sin(r.face) * 1300)); c.stroke();
     }
-    for (const q of F.proj) { c.fillStyle = q.owner === p ? '#bfdbfe' : '#fda4af'; c.fillRect(X(q.x) - 1.5, Y(q.y) - 1.5, 3, 3); }
+    for (const q of F.proj) {
+      if (q.kind === 'bomb') { c.fillStyle = '#fb923c'; c.beginPath(); c.arc(X(q.x), Y(q.y), 4.5, 0, Math.PI * 2); c.fill(); continue; }   // Boom's bomb
+      c.fillStyle = q.owner === p ? '#bfdbfe' : '#fda4af'; c.fillRect(X(q.x) - 1.5, Y(q.y) - 1.5, 3, 3);
+    }
     c.fillStyle = 'rgba(96,165,250,.28)';
     c.beginPath(); c.moveTo(X(p.x), Y(p.y)); c.arc(X(p.x), Y(p.y), 46, input.yaw - 0.9, input.yaw + 0.9); c.closePath(); c.fill();
     for (const [f, col] of [[r, '#fb7185'], [p, '#60a5fa']]) { c.fillStyle = col; c.beginPath(); c.arc(X(f.x), Y(f.y), 4.5, 0, Math.PI * 2); c.fill(); }
@@ -2064,10 +2430,10 @@
     heartPath(c, x, y, 8); c.strokeStyle = 'rgba(0,0,0,.85)'; c.lineWidth = 1.5; c.stroke();
   }
 
-  // block-game style hotbar (1–9 / mouse wheel), hearts above it, pies next to it
+  // block-game style hotbar (keys 1–9 0 - = / mouse wheel), hearts above it, pies next to it
   function weaponPanel(c, F) {
-    // always 9 slots (empty ones dimmed), so the hearts and labels above never squeeze together
-    const p = F.p, slots = hotbar('p').slice(0, 9), n = 9, sz = 46, gap = 4;
+    // at least 9 slots (empty ones dimmed), so the hearts and labels above never squeeze together; up to 12 (keys 0 - =)
+    const p = F.p, slots = hotbar('p'), n = Math.max(9, slots.length), sz = 46, gap = 4;
     const x0 = W / 2 - (n * (sz + gap) - gap) / 2, y0 = H - sz - 14;
     for (let i = slots.length; i < n; i++) {
       const x = x0 + i * (sz + gap);
@@ -2080,7 +2446,7 @@
       c.fillStyle = w.color; c.fillRect(x + 8, y0 + 9, sz - 16, 11);
       c.font = '700 10px system-ui, sans-serif'; c.fillStyle = '#e2e8f0'; c.textAlign = 'center'; c.textBaseline = 'middle';
       c.fillText(w.name.split(' ').pop().slice(0, 8), x + sz / 2, y0 + 32);
-      c.textAlign = 'left'; c.fillStyle = 'rgba(255,255,255,.65)'; c.fillText(String(i + 1), x + 3, y0 + 7);
+      c.textAlign = 'left'; c.fillStyle = 'rgba(255,255,255,.65)'; c.fillText(HOTKEYS[i] || '', x + 3, y0 + 7);
       if (sel && p.atkCd > 0) {
         const k = clamp(p.atkCd / w.cd, 0, 1);
         c.fillStyle = 'rgba(0,0,0,.45)'; c.fillRect(x, y0 + sz * (1 - k), sz, sz * k);
@@ -2095,6 +2461,13 @@
     const hy = y0 - 16;
     for (let i = 0; i < 10; i++) heart(c, x0 + 8 + i * 18, hy, clamp((p.hp - i * 20) / 20, 0, 1), '#ef4444');
     for (let i = 0; i < Math.ceil(p.shield / 20); i++) heart(c, x0 + 8 + (10 + i) * 18 + 4, hy, clamp((p.shield - i * 20) / 20, 0, 1), '#facc15');
+    if (S.match.lives > 0) {                      // extra lives (prize for beating Poo Poo Head)
+      const lx = x0, ly = hy - 20;                // just above the hearts, clear of the weapon name
+      c.font = '900 14px system-ui, sans-serif'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillStyle = '#fca5a5';
+      c.strokeStyle = 'rgba(0,0,0,.6)'; c.lineWidth = 3;
+      const t = `❤ +${S.match.lives} extra ${S.match.lives === 1 ? 'life' : 'lives'}`;
+      c.strokeText(t, lx, ly); c.fillText(t, lx, ly);
+    }
     let status = p.weapon.name, col = p.weapon.color;
     if (p.eatT > 0) { status = `Eating… ${p.eatT.toFixed(1)} s`; col = '#facc15'; }
     else if (p.draw > 0) { status = p.draw >= 1 ? 'Full pull: let go to shoot!' : `Pulling the bow ${Math.round(p.draw * 100)}%`; col = '#a3e635'; }
@@ -2115,10 +2488,17 @@
     const p = F.p, r = F.r;
     if (p.flash > 0) vignette(c, `rgba(239,68,68,${0.6 * clamp(p.flash / 0.12, 0, 1)})`);
     c.textAlign = 'center'; c.textBaseline = 'middle';
-    if (r.aimT > 0 && r.weapon.oneShot && Math.abs(angDiff(Math.atan2(p.y - r.y, p.x - r.x), r.face)) < 0.3) {
-      vignette(c, `rgba(239,68,68,${0.3 + 0.25 * Math.sin(S.clock * 20)})`);
-      c.font = '900 30px system-ui, sans-serif'; c.fillStyle = '#fecaca';
-      c.fillText('⚠ AIMED AT YOU: DODGE! ⚠', W / 2, H / 2 - 70);
+    if ((r.aimT > 0 || r.burstN > 0) && r.weapon.oneShot && Math.abs(angDiff(Math.atan2(p.y - r.y, p.x - r.x), r.face)) < 0.3) {
+      const storm = r.burstN > 0 || r.weapon.burst;
+      vignette(c, storm ? `rgba(132,204,22,${0.28 + 0.22 * Math.sin(S.clock * 20)})` : `rgba(239,68,68,${0.3 + 0.25 * Math.sin(S.clock * 20)})`);
+      c.font = '900 30px system-ui, sans-serif'; c.fillStyle = storm ? '#d9f99d' : '#fecaca';
+      c.fillText(r.burstN > 0 ? '⚠ POO STORM: RUN SIDEWAYS OR DASH! ⚠' : storm ? '⚠ SPINNING UP AT YOU: MOVE! ⚠' : '⚠ AIMED AT YOU: DODGE! ⚠', W / 2, H / 2 - 70);
+    }
+    const bomb = F.proj.find(q => q.kind === 'bomb' && Math.hypot(q.x - p.x, q.y - p.y) < q.splash + 60);
+    if (bomb) {
+      vignette(c, `rgba(251,146,60,${0.25 + 0.2 * Math.sin(S.clock * 24)})`);
+      c.font = '900 28px system-ui, sans-serif'; c.fillStyle = '#fed7aa';
+      c.fillText(`💣 BOMB! GET AWAY! ${Math.max(0, bomb.life).toFixed(1)} s`, W / 2, H / 2 - 150);
     }
     if (r.ultT > 0 && Math.hypot(r.x - p.x, r.y - p.y) < ULT_R + 40) {
       c.font = '900 24px system-ui, sans-serif'; c.fillStyle = '#fde047';
@@ -2192,7 +2572,7 @@
     if (!F.over) { warnings(c, F); crosshair(c, F); rivalArrow(c, F); weaponPanel(c, F); if (isSky()) skyHud(c, F); }
     drawHud(c);
     minimap(c, F);
-    if (F.intro > 0) banner(c, F.intro > 0.55 ? `ROUND ${S.match.round}` : 'FIGHT!', F.intro > 0.55 ? `${WEAPONS[S.match.equip.p].name} vs ${WEAPONS[S.match.equip.r].name}` : '', '#fff');
+    if (F.intro > 0) banner(c, F.intro > 0.55 ? `ROUND ${S.match.round}` : 'FIGHT!', F.intro > 0.55 ? `${F.p.weapon.name} vs ${F.r.weapon.name}` : '', '#fff');
     if (F.over) {
       const w = F.over.winner, how = F.over.how === 'ko' ? 'K.O.' : 'Time up';
       if (w === 'p') banner(c, 'YOU WIN THE ROUND', how, '#4ade80');
@@ -2225,10 +2605,14 @@
     requestAnimationFrame(frame);
   }
 
+  // what the History & prizes screen (profile.js) needs to draw a player's collection
+  window.DivisGame = { SKINS, RIVALS, WEAPONS, DIFFS, SECTIONS, drawPortrait, isUnlocked: unlocked };
+
   // test hooks (the Browser pane throttles requestAnimationFrame when hidden)
   window.__arena = {
     S, input, WEAPONS, RIVALS,
     advance(sec) { for (let t = 0; t < sec; t += 1 / 60) tick(1 / 60); draw(); },
+    tick,                                                         // one game step without drawing (scripted test players)
     answer(k) { if (S.mode === 'armory') answerArmory(k); else if (S.mode === 'clash') answerClash(k); },
     unlock() { finishArmoryReading(); finishClashReading(); },   // skip the reading time
     act: armoryAct,                                               // press a feedback button: 'practice', 'practice-next', 'after-practice', 'after-wrong'
@@ -2241,6 +2625,7 @@
   }
   applyToggles();
   drawTotem($('secret-icon').getContext('2d'), 30, 36, 0.7);
+  drawPoo($('secret2-icon').getContext('2d'), 18, 20, 0.72);
   renderLobby();
   requestAnimationFrame(frame);
 })();

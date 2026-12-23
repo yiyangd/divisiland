@@ -490,8 +490,13 @@
       c.fillStyle = '#cbd5e1'; c.font = '700 24px system-ui, sans-serif'; c.fillText(`ROUND ${b.round}`, W / 2, 34);
       c.fillStyle = Math.ceil(b.time) <= 10 ? '#fca5a5' : '#ffffff'; c.font = '900 76px system-ui, sans-serif'; c.fillText(String(Math.ceil(b.time)), W / 2, 112);
       c.font = '800 30px system-ui, sans-serif';
-      c.fillStyle = '#93c5fd'; c.fillText(String(b.pName).slice(0, 10).toUpperCase(), 110, 112);
-      c.fillStyle = '#fda4af'; c.fillText(String(b.rName).slice(0, 10).toUpperCase(), W - 110, 112);
+      const fit = (t, x, color) => {        // shrink long names to fit beside the clock
+        t = String(t).slice(0, 16).toUpperCase();
+        let px = 30;
+        do c.font = `800 ${px}px system-ui, sans-serif`; while (c.measureText(t).width > 180 && --px > 14);
+        c.fillStyle = color; c.fillText(t, x, 112);
+      };
+      fit(b.pName, 110, '#93c5fd'); fit(b.rName, W - 110, '#fda4af');
       c.font = '900 54px system-ui, sans-serif'; c.fillStyle = '#fff'; c.fillText(`${b.wp}  –  ${b.wr}`, W / 2, 200);
     }
     c.fillStyle = 'rgba(255,255,255,.05)';
@@ -570,6 +575,17 @@
         sp.position.set(52, y, z); sp.rotation.set(z ? Math.sign(z) * Math.PI / 2 : 0, 0, y < 0 ? Math.PI : 0); w.add(sp);
       }
       add(new T3.Mesh(new T3.SphereGeometry(7, 12, 10), glow(0xa78bfa, 1.4)), 64);
+    } else if (id === 'poogun') {               // Poo Poo Head's minigun: bronze barrels, gold band, a toilet-paper-roll ammo drum
+      const spin = new T3.Group(); spin.position.x = 32; w.add(spin);
+      const bronze = metal(0x92400e, 0.3);
+      for (let i = 0; i < 6; i++) { const b = rod(2.4, 54, bronze); b.position.set(0, Math.cos(i / 6 * Math.PI * 2) * 5.5, Math.sin(i / 6 * Math.PI * 2) * 5.5); spin.add(b); }
+      const band = rod(8.4, 3, metal(0xfacc15, 0.25)); band.position.x = 20; spin.add(band);
+      add(box(26, 18, 18, std(0x78350f, { metalness: 0.4, roughness: 0.45 })), 0);
+      const roll = new T3.Mesh(new T3.CylinderGeometry(9, 9, 12, 20), std(0xf8fafc, { roughness: 0.95 })); roll.rotation.x = Math.PI / 2; add(roll, -2, 14, 0);
+      const core = new T3.Mesh(new T3.CylinderGeometry(3.2, 3.2, 12.6, 12), std(0x9ca3af, { roughness: 0.8 })); core.rotation.x = Math.PI / 2; add(core, -2, 14, 0);
+      const g = add(new T3.Mesh(new T3.SphereGeometry(7, 12, 10), flat(0xa3e635, 0)), 62);   // green glow while it spins up
+      w.userData.glows.push(g);
+      w.userData.spin = spin;
     } else if (id === 'yara') {
       for (const s of [-1, 1]) {
         add(rod(7, 52, iron), 24, 0, 15 * s);
@@ -587,7 +603,7 @@
     if (id === 'blades') return [[0, 0, 16], [0, 0, -16]];
     if (id === 'yara') return [[-2, -4, 15], [-2, -4, -15]];
     if (id === 'bow') return [[7 - (draw || 0) * 16, 0, 1], [8, 0, -1]];
-    if (['shotgun', 'railgun', 'cannon', 'pi', 'minigun', 'rocket'].includes(id)) return [[-4, -3, 3], [16, -4, -3]];
+    if (['shotgun', 'railgun', 'cannon', 'pi', 'minigun', 'rocket', 'poogun'].includes(id)) return [[-4, -3, 3], [16, -4, -3]];
     return [[-3, 0, 2.5], [9, 0, -2.5]];
   }
 
@@ -605,7 +621,7 @@
         wg.rotation.z = 0.22 * (1 - prog);
       }
     }
-    const k = f.aimT > 0 && w.charge ? 1 - f.aimT / w.charge : 0;
+    const k = f.burstN > 0 ? 1 : f.aimT > 0 && w.charge ? 1 - f.aimT / w.charge : 0;
     for (const g of wg.userData.glows || []) { g.material.opacity = k * 0.95; g.scale.setScalar(0.6 + k * 1.2); }
     const inner = wg.userData.string ? wg : wg.children[0] && wg.children[0].userData && wg.children[0].userData.string ? wg.children[0] : null;
     if (inner) {                                   // bow: the string pulls back with an arrow on it
@@ -615,7 +631,8 @@
       inner.userData.arrow.position.x = 24 - pull * 16;
     }
     const sp = wg.userData.spin || (wg.children[0] && wg.children[0].userData && wg.children[0].userData.spin);
-    if (sp && f.swing > 0) sp.rotation.x += 0.6;    // minigun barrels spin while firing
+    if (sp && (f.swing > 0 || f.burstN > 0)) sp.rotation.x += 0.6;    // minigun barrels spin while firing
+    else if (sp && f.aimT > 0) sp.rotation.x += 0.1 + 0.5 * k;           // ... and wind up before a burst
   }
 
   // ---------------------------------------------------------------- fighters: people with faces, clothes and joints
@@ -650,6 +667,72 @@
     Hn.copy(S).addScaledVector(ikDir, D);
   }
 
+  // Poo Poo Head: a big swirl of three brown rings with a curl on top, cartoon eyes, angry brows, a grin, and flies
+  function buildPooHead(m, head) {
+    const dark = std(0x6b3410, { roughness: 0.5 }), mid = std(0x8a4513, { roughness: 0.46 }), light = std(0xa5641c, { roughness: 0.42 });
+    m.extraFlash = [dark, mid, light];         // the swirl flashes with the body when he is hit (poseModel)
+    for (const [y, R, r, mat] of [[0, 12.5, 5.4, dark], [8.2, 9.4, 4.6, mid], [15, 6, 3.7, light]]) {
+      const t = new T3.Mesh(new T3.TorusGeometry(R, r, 12, 30), mat); t.rotation.x = Math.PI / 2; t.position.y = y; head.add(t);
+    }
+    const core = new T3.Mesh(new T3.SphereGeometry(11, 18, 14), dark); core.scale.set(1, 0.95, 1); core.position.y = 5; head.add(core);
+    const curl = new T3.Mesh(new T3.ConeGeometry(4.4, 11, 12), light); curl.position.set(-1.5, 21.5, 0); curl.rotation.z = 0.55; head.add(curl);
+    const white = std(0xffffff, { roughness: 0.25 }), black = std(0x0b0b0b, { roughness: 0.2 });
+    for (const s of [-1, 1]) {
+      const eye = new T3.Mesh(new T3.SphereGeometry(3.7, 14, 12), white); eye.position.set(14.4, 5.4, 4.8 * s); head.add(eye);
+      const pupil = new T3.Mesh(new T3.SphereGeometry(1.9, 10, 8), black); pupil.position.set(17.6, 5.4, 4.4 * s); head.add(pupil);
+      const brow = new T3.Mesh(new T3.BoxGeometry(1.4, 1.3, 5.2), black); brow.position.set(16.4, 10, 4.6 * s); brow.rotation.x = -s * 0.42; head.add(brow);
+    }
+    const grin = new T3.Mesh(new T3.TorusGeometry(4.8, 0.95, 6, 16, Math.PI), std(0xfef3c7, { roughness: 0.4 }));
+    grin.position.set(17.4, -0.6, 0); grin.rotation.set(0, Math.PI / 2, Math.PI); head.add(grin);
+    m.flies = new T3.Group(); m.flies.position.y = 6; head.add(m.flies);
+    const wing = flat(0xe2e8f0, 0.6);
+    for (const [a, r, y] of [[0, 25, 10], [2.4, 21, 20]]) {
+      const fly = new T3.Group(); fly.position.set(Math.cos(a) * r, y, Math.sin(a) * r); m.flies.add(fly);
+      fly.add(new T3.Mesh(new T3.SphereGeometry(1.5, 8, 6), black));
+      for (const s of [-1, 1]) { const w = new T3.Mesh(new T3.PlaneGeometry(2.6, 1.4), wing); w.position.set(0, 1, s * 1.4); w.rotation.x = Math.PI / 2; fly.add(w); }
+    }
+  }
+
+  // Headgear for the rivals added on 2026-12-16, so each one reads apart at a glance. The head faces +X.
+  function buildHat(head, look) {
+    const add = (geo, mat, x, y, z) => { const o = new T3.Mesh(geo, mat); o.position.set(x, y, z); head.add(o); return o; };
+    if (look.hat === 'hardhat') {                 // Brick: a yellow builder's hard hat with a brim and a ridge
+      const mat = std(0xfacc15, { roughness: 0.32 });
+      add(new T3.SphereGeometry(12.2, 22, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat, -0.4, 3.4, 0);
+      add(new T3.CylinderGeometry(14.6, 14.6, 1.3, 26), mat, 1.6, 3.6, 0);
+      add(new T3.TorusGeometry(12.3, 1.3, 6, 18, Math.PI), mat, -0.4, 3.4, 0);
+    } else if (look.hat === 'headband') {         // Zip: a white sweatband with two tails flying out the back
+      const mat = std(0xffffff, { roughness: 0.7 });
+      const band = add(new T3.TorusGeometry(10.9, 1.5, 8, 26), mat, 0, 4.2, 0); band.rotation.x = Math.PI / 2; band.rotation.y = 0.12;   // a little higher at the front, above the eyes
+      for (const z of [-1.8, 1.8]) { const t = add(new T3.BoxGeometry(9, 2.4, 0.7), mat, -14.5, 4.6 - Math.abs(z), z * 1.4); t.rotation.set(0, z * 0.25, z > 0 ? 0.25 : 0.05); }
+      const bolt = add(new T3.BoxGeometry(0.8, 4.2, 1.6), std(0xfacc15, { roughness: 0.4, emissive: new T3.Color(0xfacc15), emissiveIntensity: 0.4 }), 12.5, 5.6, 0); bolt.rotation.x = 0.5;
+    } else if (look.hat === 'crest') {            // Polly: a parrot's crest, three feathers leaning back and fanned out
+      const geo = new T3.ConeGeometry(2.4, 14, 8);
+      for (const [col, z, rx] of [[0xef4444, -2.6, -0.5], [0xfacc15, 0, 0], [0x3b82f6, 2.6, 0.5]]) {
+        add(geo, std(col, { roughness: 0.5 }), -3.5, 18.5, z).rotation.set(rx, 0, 0.55);
+      }
+    } else if (look.hat === 'goggles') {          // Boom: brass bomber goggles pushed up on the forehead
+      const strap = add(new T3.TorusGeometry(11, 1.1, 6, 24), std(0x292524, { roughness: 0.8 }), 0, 6.6, 0); strap.rotation.x = Math.PI / 2;
+      const brass = metal(0xb45309, 0.35), lens = std(0xfbbf24, { roughness: 0.1, metalness: 0.2, emissive: new T3.Color(0xf59e0b), emissiveIntensity: 0.35 });
+      for (const z of [-4, 4]) {
+        const rim = add(new T3.CylinderGeometry(3, 3, 2.6, 14), brass, 9.6, 7, z); rim.rotation.z = -(Math.PI / 2 - 0.35);   // axis: forward and a bit up
+        const l = add(new T3.CircleGeometry(2.3, 14), lens, 11, 7.5, z); l.rotation.set(-0.35, Math.PI / 2, 0, 'YXZ');
+      }
+    } else if (look.hat === 'mask') {             // Shade: a ninja mask over the nose and mouth, and a purple headband
+      const cloth = std(0x18181b, { roughness: 0.9 });
+      cloth.side = T3.DoubleSide;
+      add(new T3.CylinderGeometry(10.9, 9.6, 6.4, 22, 1, true, Math.PI * 0.08, Math.PI * 0.84), cloth, 0, -5.2, 0);   // over the mouth and chin
+      const purple = std(0x7c3aed, { roughness: 0.6, emissive: new T3.Color(0x7c3aed), emissiveIntensity: 0.25 });
+      const band = add(new T3.TorusGeometry(10.9, 1.4, 8, 26), purple, 0, 5.6, 0); band.rotation.x = Math.PI / 2;
+      for (const z of [-1, 1]) { const t = add(new T3.BoxGeometry(10, 1.8, 0.6), purple, -15, 3.6 + z, z * 2.2); t.rotation.set(0, z * 0.3, 0.3); }
+    } else if (look.hat === 'medic') {            // Mint: a white medic cap with a green cross
+      add(new T3.SphereGeometry(11.7, 22, 12, 0, Math.PI * 2, 0, Math.PI / 2), std(0xf8fafc, { roughness: 0.55 }), -0.4, 3.2, 0);
+      add(new T3.CylinderGeometry(12, 12, 2.4, 24), std(0x0f766e, { roughness: 0.6 }), -0.4, 3.4, 0);
+      const green = std(0x10b981, { roughness: 0.4, emissive: new T3.Color(0x10b981), emissiveIntensity: 0.3 });
+      for (const [h, w] of [[5, 1.6], [1.6, 5]]) { const b = add(new T3.BoxGeometry(0.8, h, w), green, 9.8, 9.6, 0); b.rotation.z = 0.56; }
+    }
+  }
+
   function buildModel(look, weaponId) {
     const m = { look, weaponId, walk: 0, t: 0 };
     const g = m.g = new T3.Group(), inner = m.inner = new T3.Group();
@@ -671,11 +754,14 @@
     const buckle = new T3.Mesh(new T3.BoxGeometry(1.5, 3, 4), metal(0xd4d4d8, 0.25)); buckle.position.set(9.2, 5, 0); torso.add(buckle);
     const stripe = new T3.Mesh(new T3.BoxGeometry(1, 3, 24), accent); stripe.position.set(9.3, 22, 0); torso.add(stripe);
     const collar = new T3.Mesh(new T3.TorusGeometry(5.8, 1.6, 8, 18), m.bodyMat); collar.rotation.x = Math.PI / 2; collar.position.y = 33; torso.add(collar);
-    const neck = new T3.Mesh(new T3.CylinderGeometry(3.9, 4.3, 9, 14), m.skinMat); neck.position.y = 38; torso.add(neck);
+    // (Poo Poo Head's skin colour is his white gloves, so his neck is part of his shirt instead)
+    const neck = new T3.Mesh(new T3.CylinderGeometry(3.9, 4.3, 9, 14), look.poo ? m.bodyMat : m.skinMat); neck.position.y = 38; torso.add(neck);
     m.wings = new T3.Group(); torso.add(m.wings);
 
     // head: face toward +X
     const head = m.head = new T3.Group(); head.position.y = 96; inner.add(head);
+    if (look.poo) buildPooHead(m, head);
+    else {
     const skull = new T3.Mesh(new T3.SphereGeometry(10.5, 24, 18), m.skinMat); skull.scale.set(1, 1.1, 0.94); head.add(skull);
     const hair = new T3.Mesh(new T3.SphereGeometry(11.1, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat); hair.rotation.z = 0.42; hair.position.set(-0.8, 1.2, 0); hair.scale.set(1, 1.08, 0.97); head.add(hair);
     for (const s of [-1, 1]) {
@@ -686,6 +772,8 @@
     }
     const nose = new T3.Mesh(new T3.ConeGeometry(1.5, 4, 8), m.skinMat); nose.rotation.z = -Math.PI / 2; nose.position.set(11.2, -0.8, 0); head.add(nose);
     const mouth = new T3.Mesh(new T3.BoxGeometry(0.8, 0.9, 4.2), std(0x7f1d1d, { roughness: 0.6 })); mouth.position.set(9.9, -4.6, 0); head.add(mouth);
+    }
+    if (look.hat) buildHat(head, look);
     if (look.shades) {                            // the Dude's sunglasses
       const lens = std(0x020617, { metalness: 0.9, roughness: 0.08 });
       for (const s of [-1, 1]) { const l = new T3.Mesh(new T3.BoxGeometry(1.2, 3.8, 4.6), lens); l.position.set(10.4, 1.8, 3.9 * s); head.add(l); }
@@ -754,7 +842,7 @@
 
   function dispose(obj) {
     obj.traverse(o => {
-      if (o.geometry) o.geometry.dispose();
+      if (o.geometry && !(o.geometry.userData && o.geometry.userData.shared)) o.geometry.dispose();
       // a mesh can have one material or a list of them (the dice have six faces); shared ones are kept
       const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
       for (const m of mats) if (!(m.userData && m.userData.shared)) m.dispose();
@@ -812,8 +900,9 @@
     m.shadow.position.y = 0.6 - z; m.shadow.scale.setScalar(1 - Math.min(0.5, z / 200));
     m.ultRing.position.y = 2 - z; m.ultDisc.position.y = 1.5 - z;
     m.g.visible = !(f.safe > 0 && Math.floor(clock * 14) % 2 === 0);
+    if (f.ninjaDash && f.dashT > 0) m.g.visible = false;   // Shade vanishes during her attack dash (a puff of smoke shows where)
     const hitFlash = f.flash > 0;
-    for (const mat of [m.bodyMat, m.skinMat]) {
+    for (const mat of m.flashMats || (m.flashMats = [m.bodyMat, m.skinMat, ...(m.extraFlash || [])])) {
       if (hitFlash) { mat.emissive.setRGB(1, 0.85, 0.85); mat.emissiveIntensity = 0.8; }
       else if (mat === m.bodyMat) { mat.emissive.copy(m.baseEmissive); mat.emissiveIntensity = m.baseIntensity; }
       else { mat.emissive.setRGB(0, 0, 0); mat.emissiveIntensity = 0; }
@@ -825,6 +914,7 @@
     if (m.sector) { m.sector.visible = f.side === 'r' && f.swing > 0; m.sector.material.opacity = 0.25 * Math.max(0, f.swing / f.swingMax); }
     m.totem.visible = !!f.totem;
     m.wings.visible = !!f.glide;
+    if (m.flies) { m.flies.rotation.y = clock * 3.2; m.flies.position.y = 6 + Math.sin(clock * 7) * 1.5; }   // the flies buzz around his head
   }
 
   // ---------------------------------------------------------------- projectiles and effects
@@ -840,6 +930,15 @@
     }
     return mats;
   })();
+
+  let POO = null;
+  function pooParts() {
+    if (POO) return POO;
+    const mat = std(0x7c3f12, { roughness: 0.5, emissive: new T3.Color(0x2a1203), emissiveIntensity: 0.6 }), top = std(0xa16207, { roughness: 0.45 });
+    const ball = new T3.SphereGeometry(7, 12, 9), tip = new T3.ConeGeometry(4.2, 8, 10);
+    for (const o of [mat, top, ball, tip]) o.userData.shared = true;
+    return (POO = { mat, top, ball, tip });
+  }
 
   function makeProjMesh(p) {
     const g = new T3.Group();
@@ -857,6 +956,17 @@
       const b = new T3.Mesh(new T3.CylinderGeometry(5, 5, 30, 10), metal(0xe5e7eb, 0.3)); b.rotation.z = -Math.PI / 2; g.add(b);
       const t = new T3.Mesh(new T3.ConeGeometry(5, 12, 10), std(0xef4444)); t.rotation.z = -Math.PI / 2; t.position.x = 21; g.add(t);
       const fire = new T3.Mesh(new T3.SphereGeometry(7, 10, 8), flat(0xfb923c, 0.85)); fire.position.x = -18; g.add(fire);
+    } else if (p.kind === 'poo') {              // a little poo swirl
+      const P = pooParts();
+      const b = new T3.Mesh(P.ball, P.mat); b.scale.set(1.15, 0.8, 1.15); g.add(b);
+      const t = new T3.Mesh(P.tip, P.top); t.position.y = 6.5; g.add(t);
+    } else if (p.kind === 'bomb') {             // Boom's bomb: a black ball with a fuse and a blinking spark
+      g.add(new T3.Mesh(new T3.SphereGeometry(10, 16, 12), std(0x1c1917, { roughness: 0.35, metalness: 0.4 })));
+      const cap = new T3.Mesh(new T3.CylinderGeometry(3, 3, 3, 10), metal(0x78716c, 0.4)); cap.position.y = 10; g.add(cap);
+      const fuse = new T3.Mesh(new T3.CylinderGeometry(0.7, 0.7, 6, 6), std(0xd6d3d1)); fuse.position.set(1.5, 14, 0); fuse.rotation.z = -0.4; g.add(fuse);
+      const spark = new T3.Mesh(new T3.SphereGeometry(2.6, 8, 6), flat(0xfde047)); spark.position.set(3, 17.5, 0); g.add(spark);
+      const ring = new T3.Mesh(new T3.RingGeometry(0.85, 1, 48), flat(0xfdba74, 0.9)); ring.rotation.x = -Math.PI / 2; ring.position.y = -8; ring.scale.setScalar(p.reach || p.splash || 100); g.add(ring);
+      g.userData.blink = [spark, ring];
     } else if (p.kind === 'gust') {             // a swirling ball of wind
       g.add(new T3.Mesh(new T3.SphereGeometry(10, 14, 10), flat(0xe0f2fe, 0.75)));
       for (const r of [0, 1]) { const ring = new T3.Mesh(new T3.TorusGeometry(14, 1.6, 6, 24), flat(0xbae6fd, 0.9)); ring.rotation.x = r ? Math.PI / 2 : 0; g.add(ring); }
@@ -873,6 +983,13 @@
       m.position.set(p.x, p.h != null ? p.h : CHEST, p.y);
       if (p.kind === 'gust') m.rotation.set(p.spin, p.spin * 1.3, 0);
       else if (p.kind === 'die') m.rotation.set(p.spin, p.spin * 0.7, 0);
+      else if (p.kind === 'poo') m.rotation.set(Math.sin(p.spin) * 0.35, p.spin, 0);
+      else if (p.kind === 'bomb') {               // blinks faster as the fuse burns down; the ring shows the blast
+        const left = Math.max(0, p.life / (p.fuse || 1)), on = Math.sin((1 - left) * (10 + 40 * (1 - left))) > 0;
+        const [spark, ring] = m.userData.blink;
+        spark.visible = on; ring.material.opacity = on ? 0.9 : 0.45;
+        m.scale.setScalar(1 + (on ? 0.08 : 0) * (1 - left));
+      }
       else m.rotation.y = -Math.atan2(p.vy, p.vx);
     }
   }
@@ -923,11 +1040,17 @@
   }
 
   function updateBeams(r) {
-    const w = r.weapon, on = r.aimT > 0 && w.oneShot;
+    const w = r.weapon, firing = r.burstN > 0, on = (r.aimT > 0 || firing) && w.oneShot, twin = !w.burst;
     beams.forEach((b, i) => {
-      b.visible = on;
-      if (!on) return;
-      const k = 1 - r.aimT / w.charge, s = i ? 1 : -1, cx = Math.cos(r.face), cy = Math.sin(r.face);
+      b.visible = on && (twin || i === 0);
+      if (!b.visible) return;
+      const cx = Math.cos(r.face), cy = Math.sin(r.face);
+      if (firing) {                                // during a burst: a thin line showing where the stream goes
+        b.position.set(r.x + cx * 650, CHEST, r.y + cy * 650); b.scale.set(1200, 0.6, 0.6); b.rotation.set(0, -r.face, 0);
+        b.material.opacity = 0.45; b.material.color.setHex(0xa3e635);
+        return;
+      }
+      const k = 1 - r.aimT / w.charge, s = twin ? (i ? 1 : -1) : 0;
       const ox = -cy * 15 * s, oy = cx * 15 * s, L = 1200;
       b.position.set(r.x + cx * (50 + L / 2) + ox, CHEST, r.y + cy * (50 + L / 2) + oy);
       b.scale.set(L, 1 + k * 1.5, 1 + k * 1.5);

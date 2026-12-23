@@ -6,7 +6,7 @@ Run it: serve the folder (`python -m http.server 4182 --directory amc8-math-aren
 
 ## Match loop
 
-1. **Lobby:** type a name, pick a **math section** (1.1, 1.2, 4.1, 4.2, 4.3), a **rival** (Pip ★, Nova ★★, Blitz ★★★, Sigma ★★★★), a **difficulty** and a skin.
+1. **Lobby:** type a name, pick a **math section** (1.1, 1.2, 4.1, 4.2, 4.3), a **rival** (10 of them, ★ to ★★★★, see [Rivals](#rivals)), a **difficulty** and a skin.
 2. **Difficulty**
    - **Easy:** rivals hit softer, react slower, aim worse and take 1.5× longer in clashes. Basic-skill questions use small numbers (levels easy, easy, medium).
    - **Normal:** levels easy, medium, harder.
@@ -25,7 +25,7 @@ Run it: serve the folder (`python -m http.server 4182 --directory amc8-math-aren
    - **Practice after a wrong answer** (once per armory round): 3 of the easiest questions of that skill, one at a time, with the rule card still on screen. Only right answers count toward the 3, so guessing makes it longer. No clock and no credits. With real AMC problems on, the practice mixes easy questions from the chapter's skills.
    - Then a **new question like the one you missed** (same skill and level, 3 s of reading time), worth 20 credits. Missing that one too shows the answer and moves on with 0. A real AMC step can't be remade, so it moves on after the practice.
    - Each first-try step also pre-charges your finisher (+12%).
-4. **Shop:** weapons stay yours for the match and go on your **hotbar** (switch with 1–9 or the mouse wheel).
+4. **Shop:** weapons stay yours for the match and go on your **hotbar** (switch with 1–9, then 0, - and = for slots 10–12, or the mouse wheel).
    - Starter Staff (free), Fraction Blades 200, Ratio Bow 250 (hold to pull, 6–28 damage), Prime Spear 300, Pi Blaster 350, Dice Cannon 400 (roll × 3), Factor Shotgun 450, Square Hammer 450, Ratio Railgun 550.
    - Top tier: Golden Ratio Sword 700, Prime Minigun 750, Exponent Rocket Launcher 800 (38 blast damage).
    - Shield 80 (one round). **Golden Pie** 120 (max 3): press R to eat (1.1 s); heals 40 and adds 20 gold health.
@@ -38,7 +38,26 @@ Run it: serve the folder (`python -m http.server 4182 --directory amc8-math-aren
 6. **Clash:** firing a finisher while the other side's is charged freezes the fight. Both get step 1 of the shortest unused question in the pool, with 10 s of reading time first. Then it's a race: the first right answer wins, and a wrong answer loses. The loser takes 45 damage.
 7. **Summary:** math score (credits from steps + 100 per clash won), first-try accuracy, average time per step, the steps to review, and a leaderboard (with difficulty). Coins unlock skins.
 
-**Rivals:** they don't really solve problems. Their credits and clash speed are rolled from their profile, scaled by difficulty. They shop from their own wish lists (one weapon per round, maybe a shield and pies). In a fight they switch to their best ranged weapon when far and their best melee weapon up close. They also jump in for crits, sprint to close the gap, and eat pies when low and safe.
+**Rivals:** they don't really solve problems. Their credits and clash speed are rolled from their profile, scaled by difficulty. They shop from their own wish lists (one weapon per round, maybe a shield and pies). In a fight they switch to their best ranged weapon when far and their best melee weapon up close. They also jump in for crits, sprint to close the gap, and eat pies when low and safe. Before each fight the shop shows a 💡 tip for the six new rivals and both bosses (in both game modes).
+
+## Rivals
+
+Each rival has one trick (added 2026-12-16 for the six new ones). The lobby lists them by stars; Pip stays first.
+
+| Rival | Stars | Trick |
+|---|---|---|
+| Pip · Rookie | ★ | Slow, and misses a lot. |
+| Brick · Tank | ★ | 300 health and only 35% of the normal knockback (gusts push him less too). Slow, with a hammer or spear. |
+| Nova · Sharpshooter | ★★ | Keeps away and shoots. |
+| Zip · Speedster | ★★ | The fastest runner (300), sprints whenever he closes in, and dashes straight at you from mid range. Only 160 health. |
+| Polly · Copycat | ★★ | Gets a free copy of the weapon you last used (if it isn't the Starter Staff) and keeps it out. In Sky Smash she copies how many extra gust charges you bought last round. |
+| Blitz · Brawler | ★★★ | Rushes in fast. |
+| Boom · Bomber | ★★★ | Aims where you are going (he tracks how you move). Keeps a ranged weapon out: the Dice Cannon as soon as he can afford it (usually round 1; until then a bow), later the Rocket Launcher. If you get within 130 he drops a bomb at his feet and dashes away: it blinks for 1.1 s, shows its blast ring, then blows up (30 damage to you if your middle is within 122 of it, which is where the ring is drawn; his own bombs never hurt him; dashing dodges it). The HUD shows "💣 BOMB! GET AWAY!" with a countdown, and the minimap shows bombs as orange dots. In Sky Smash his dives aim where you are going. |
+| Shade · Ninja | ★★★ | Twin blades, then the Golden Ratio Sword once she can afford it (usually from round 3). Her attack dash goes to a spot behind your back, and she vanishes in a puff of smoke for it (no model, no name tag; the minimap still shows her). Because she is invisible on the way, she comes out right behind you (64 units behind wherever you are looking when the dash ends), so turn around: for 0.6 s after she comes out she can't strike or start a finisher. Her dodge dashes are ordinary dashes (no smoke, still visible), so a puff of smoke always means she is going behind you. |
+| Sigma · Champion | ★★★★ | Fast at fighting and at math. |
+| Mint · Medic | ★★★★ | Heals 4 health a second once nobody has hit her for 2 s (shield hits count as hits). Always buys a shield when she can, fills up on Golden Pies (up to 3) and eats one below 60% health. |
+
+**Balance (scripted careful player, Normal, Classic Arena: perfect math, sidesteps and dashes away from shots; half the matches with Sword/Spear, half with Railgun/Bow):** rounds won against Pip 24/26, Brick 24/33, Nova 24/30, Zip 24/28, Polly 22/30, Blitz 35/45, Boom 23/29, Shade 24/29, Mint 13/32, Sigma 13/36. That player wins almost every match against the 1–3 star rivals, 3 of 8 against Mint and 1 of 8 against Sigma. Bombs mostly push melee players away: the test player escaped 47 of 49. That player turns instantly, so Shade's trick can't fool it. A second scripted player that turns like a person (0.25 s to notice, about half a second for a full turn) wins about 4 rounds in 10 against Shade, 5 to 6 against Blitz and Boom, and about 2 against Mint and Sigma.
 
 ## Sky Smash mode
 
@@ -59,6 +78,30 @@ Pick **Sky Smash** under "Game mode" in the lobby. Same armory, clash and rivals
 - **Tiki Totem:** once per round, when he is knocked out, he comes back with half his health and can't be hit for 1.2 s.
 - **Kill effect:** when he knocks you out, the camera pulls back, a 3D rainbow appears and rainbow unicorns fly out.
 
+## Ultimate secret boss: Poo Poo Head
+
+- **How to unlock:** win a match **on Hard** against every rival (all 10) and the Dude. Then click the tiny poo button at the **bottom-left** corner of the lobby. It is almost invisible (7% opacity, a bit more on hover) and never glows. Clicking it early says how many of the 11 you have beaten on Hard. Hard wins are saved from 2026-12-16 on; older ones are read back once from the leaderboard, which only kept the best 30 matches. The summary screen hints when the last one is done ("something stinky is hiding in the lobby").
+- **Poo-Poo Minigun:** a 0.9 s spin-up (green glow, one aim beam, a "SPINNING UP AT YOU: MOVE!" warning), then a burst of 16 poo balls, one every 0.075 s, with a little spread. **One hit knocks you out**, even through a shield. During the burst he turns slowly (0.55 rad/s), so running sideways or dashing gets you out of it; the warning changes to "POO STORM: RUN SIDEWAYS OR DASH!". He moves at a third of his speed while spinning up or firing. Pillars block the balls.
+- **5 revives per match:** each time he is knocked out he gets back up with half his health and can't be hit for 1.5 s ("POO REVIVE! N left"). The HUD shows how many are left. Once they are used up, he stays down.
+- **Time-outs:** when a round's clock runs out, unused revives count as extra health (half a bar each), and so do your prize extra lives: a full bar each against normal rivals, but only half a bar each against him, the same as his revives. So you can't beat him by hitting him once and running out the clock: while he has 2 or more revives more than you have lives, only a knockout can win the round; after that, a big enough health lead can.
+- **Sky Smash:** everyone has the mace, so his **dive SMASH** (a hit after falling at least a block) knocks you out in one hit instead. In Sky Smash he also has 230 health, dodges your dives more and launches more often.
+- **Kill effect:** a green ring, a fountain of bouncing 💩 that leave green stink puffs, brown and green sparks, and a falling "plop plop plop" sound.
+- **Prize:** beat him and your next match (with any rival) has **3 extra lives** (you come back with full health and 1.6 s of safety each time) and **infinite credits** (everything in the shop is free; your math score is unchanged). The lobby shows "Prize ready" until then. It is used up when that match ends; quitting a match keeps it. Beating him again (even with the prize) wins it again.
+- **Balance (scripted players, prize used up between test matches):** in Classic Arena on Normal, with the Ratio Railgun a careful player wins about half the matches (4 of 8), and so does a slower, less accurate one (4 of 8). With anything else they almost never win: Rocket Launcher 0 of 6, Ratio Bow 0 of 6, Prime Minigun 0 of 6, Sword/Spear 0 of 4. On Hard, 0 of 6 even with the Railgun. So he is a weapon puzzle: stay far away, dodge the storms and shoot. In Sky Smash, a player that runs from his dives wins 3 of 8 on Normal and 1 of 6 on Hard. For comparison, the slower player beats Sigma 1 of 4 and Mint 0 of 4 with the Railgun on Normal.
+
+## Players, history and prizes
+
+Everything is saved in this browser on this device (localStorage), so it works offline and on GitHub Pages with no accounts or server.
+
+- **Who's playing?** Click the player chip in the lobby header. Each player has their own name, coins, skins, rivals beaten (also on Hard), secret bosses, prizes, chosen section/rival/difficulty and skill progress. "+ New player" starts at 0 coins with the Cobalt skin. When a device has 2 or more players, the picker opens when the game loads (once per browser tab). Switching reloads the page. There is no PIN, so anyone on the device can open any player.
+- **History & prizes** (lobby header and match summary):
+  - **Points:** coins to spend, coins collected all time (coins + what skins cost), matches, win rate, best and total math score, average right-first-try and time per step, and a "math by section" table.
+  - **Prize collection:** skins (with the date unlocked), rivals and bosses (wins against each, ✓ Beaten with the date of the first win, ★ Beaten on Hard; a secret boss stays a "???" card until unlocked), and the Poo Poo Head prize.
+  - **Match history:** newest first, with filters (All, Wins, Losses, Sky Smash). Each match shows the rival, difficulty, mode and section, the math numbers, clashes, weapons bought, coins earned, any prizes won, and the steps missed with their worked answers. Up to 300 matches per player are kept.
+  - **Save file:** export a player as a `.json` file, and import it on another computer or browser (Who's playing? → Import). Importing a player who is already on the device replaces them, after you confirm. Delete a player there too, also after a confirm; you can't delete the last one.
+- **Shared by the device:** the leaderboard (it compares every player), 中文辅助, sound and graphics.
+- **Upgrading:** the first time `db.js` runs, the save already in the browser becomes player 1, and that name's entries on the old leaderboard become their first history entries. The old leaderboard kept only the best 30 matches, so earlier games are missing. The old `amc8arena.*` keys are left in place as a backup.
+
 ## Files
 
 - `index.html`: page, overlays and styles.
@@ -66,14 +109,20 @@ Pick **Sky Smash** under "Game mode" in the lobby. Same armory, clash and rivals
 - `view3d.js`: draws that map in 3D and projects points to the screen for the HUD. The look (2026-12): a stadium at golden hour inside a city skyline, with a low sun and soft shadows, sky reflections on metal, generated textures (court, concrete, stone tiles, windows), an animated crowd, light towers, ad boards and a score screen showing the round, time and wins. Fighters are people-shaped (faces, hair, clothes, shoes) with joints, a walk cycle, and arms that hold the weapon. Everything is made in code; there are no model files.
   - **Graphics: High / Low** (button in the bottom-right corner, saved; switching reloads the page from the lobby). Low turns off shadows, edge smoothing, the moving crowd and some city detail, for slow school laptops.
   - Speed: still scenery is merged into one mesh per material (about 70–110 draw calls). On High the screen sharpness drops by itself (to 1×) if frames keep taking longer than about 26 ms. On an Intel UHD laptop chip a frame takes about 4–5 ms of graphics time at the normal window size.
+- `db.js`: the player database (loads before `game.js`). Its keys:
+  - `amc8arena.db`: the player list and the current player.
+  - `amc8arena.p.<id>.<key>`: each player's save (the same keys as before), plus `db.history` (matches) and `db.events` (skin unlocks).
+  - `amc8arena.<zh|mute|gfx|board>`: shared by the device.
+  - `game.js` reads and writes through `DivisDB.key()`, records each match in `endMatch()`, and shares its lists as `window.DivisGame`.
+- `profile.js`: the "Who's playing?" picker and the History & prizes screen (loads after `game.js`; it injects its own markup and styles).
 - `basics.js`: the basic-skill question makers (31 skills over 5 chapters, English + Chinese). Checked by generating 41,850 questions and re-solving each one independently: every marked answer is right, the three choices always differ, and fractions in questions are in lowest terms.
 - `short-stems.js`: (real AMC problems only) short, plain-word versions (English + Chinese) of the 47 long questions. The game shows these, with the original AMC wording under "Original AMC wording". Lengths for the difficulty pools are measured on these.
 - `questions.js`: generated from the site's Monster Challenge data (`amc8-web` `origin/main`, `src/data/monster-challenge-*.ts`), 64 problems. Don't edit it by hand.
 - `img/`: three problem figures.
-- **Testing:** `window.__arena` exposes `advance(seconds)`, `answer(key)`, `unlock()` (skips the reading time), `act(name)` (presses a feedback button: `practice`, `practice-next`, `after-practice`, `after-wrong`), `flush()` and the state `S`; `ArenaView.stats()` gives draw calls and resolution, because the hidden Browser pane throttles `requestAnimationFrame`.
+- **Testing:** `window.__arena` exposes `advance(seconds)`, `tick(dt)` (one step without drawing, for scripted players), `answer(key)`, `unlock()` (skips the reading time), `act(name)` (presses a feedback button: `practice`, `practice-next`, `after-practice`, `after-wrong`), `flush()` and the state `S`; `ArenaView.stats()` gives draw calls and resolution, because the hidden Browser pane throttles `requestAnimationFrame`.
 
 ## Not in the prototype yet
 
-- Playing against real friends online (needs a game server). The leaderboard is only this device's `localStorage`.
+- Playing against real friends online (needs a game server). The leaderboard and player profiles are only this device's `localStorage`; a save file moves a player between devices by hand.
 - Touch controls for phones and tablets.
 - Balance (scripted player that sidesteps when aimed at and dashes when a ball is close): it beats the Dude in 5 of 8 rounds on Normal and 2 of 4 on Hard. On Easy it wins most rounds. A minigun slows you while firing, so it is a bad pick against him.
