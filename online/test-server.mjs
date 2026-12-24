@@ -2,7 +2,7 @@
  * Serves the game plus the few Auth and database calls cloud.js makes, following the rules of schema.sql.
  * Everything is in memory and is forgotten when it stops. POST /test/set changes how it behaves:
  *   { "down": true } answers like a paused project, { "ttl": 5 } makes logins expire after 5 seconds,
- *   { "off": true } serves the real online-config.js (accounts are off while it is empty).
+ *   { "off": true } switches accounts off, { "real": true } uses the real online-config.js: the real database!
  */
 import http from 'node:http';
 import fs from 'node:fs';
@@ -80,7 +80,7 @@ http.createServer(async (req, res) => {
     log.push(`${req.method} ${url.pathname}${url.search.slice(0, 40)} ${r.status}`);
     return send(r.status, r.body);
   }
-  if (url.pathname === '/online-config.js' && !opt.off) return send(200, `window.DIVIS_ONLINE = { url: location.origin, key: 'test-key' };`, 'text/javascript');
+  if (url.pathname === '/online-config.js' && !opt.real) return send(200, `window.DIVIS_ONLINE = { url: ${opt.off ? "''" : 'location.origin'}, key: 'test-key' };`, 'text/javascript');
   const file = path.join(ROOT, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname));
   if (!file.startsWith(ROOT + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return send(404, 'Not found', 'text/plain');
   send(200, fs.readFileSync(file), TYPES[path.extname(file)] || 'application/octet-stream');

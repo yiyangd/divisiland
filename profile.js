@@ -12,6 +12,7 @@
   // an imported save file could hold anything: numbers go into the page as real numbers, lists as real lists
   const num = v => (Number.isFinite(+v) ? +v : 0);
   const arr = v => (Array.isArray(v) ? v : []);
+  const ACCOUNTS = !!(window.DIVIS_ONLINE && window.DIVIS_ONLINE.url && window.DIVIS_ONLINE.key);   // then every player needs one (cloud.js)
   const PICKED = 'amc8arena.picked';           // sessionStorage: this tab already chose a player
   const PAGE = 20;                              // matches shown at a time
   const now = new Date();
@@ -46,8 +47,9 @@
   .pl-card canvas { width: 76px; height: 76px; }
   .pl-card b { font-size: 17px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pl-card small { color: var(--muted); font-size: 12.5px; }
-  .pl-new { cursor: default; border-style: dashed; align-content: center; }
-  .pl-new:hover { border-color: var(--line); }
+  .pl-new { border-style: dashed; align-content: center; }
+  form.pl-new { cursor: default; }
+  form.pl-new:hover { border-color: var(--line); }
   .pl-new input { margin: 8px 0 6px; text-align: center; }
   .pl-msg { margin-top: 12px; font-size: 14px; min-height: 20px; }
   .pl-msg.bad { color: var(--bad); }
@@ -203,15 +205,19 @@
         <canvas width="152" height="152" data-pl-face="${esc(p.skin)}" aria-hidden="true"></canvas>
         <b>${esc(p.name)}</b>
         <small><span class="coins">● ${num(p.coins)}</span> ·${p.matches} match${p.matches === 1 ? '' : 'es'} · ${p.wins} win${p.wins === 1 ? '' : 's'}</small>
-        ${p.account ? `<small>${p.locked ? '🔒' : '☁'} ${esc(p.account)}${p.locked ? ' · log in to play' : ''}</small>` : ''}
+        ${p.account ? `<small>${p.locked ? '🔒' : '☁'} ${esc(p.account)}${p.locked ? ' · log in to play' : ''}</small>` : ACCOUNTS ? '<small>No account yet · needs one to play</small>' : ''}
         <small>${p.current ? 'Playing now' : p.last ? `Last played ${when(p.last)}` : 'New player'}</small>
-      </button>`).join('') + `
+      </button>`).join('') + (ACCOUNTS ? `
+      <button type="button" class="pl-card pl-new" id="pl-add">
+        <b>+ Add another player</b>
+        <small>They log in, or create their own account</small>
+      </button>` : `
       <form class="pl-card pl-new" id="pl-new">
         <b>+ New player</b>
         <label class="muted" for="pl-new-name" style="font-size:12.5px">Starts with 0 coins and the Cobalt skin</label>
         <input type="text" id="pl-new-name" maxlength="16" autocomplete="off" placeholder="Name">
         <button type="submit" class="btn primary">Add player</button>
-      </form>`;
+      </form>`);
     for (const c of $('pl-grid').querySelectorAll('[data-pl-face]')) portrait(c, skinById(c.dataset.plFace));
   }
   function openPlayers() { setMsg(''); renderPlayers(); open('players'); }
@@ -228,6 +234,7 @@
   $('ov-players').addEventListener('click', e => {
     const card = e.target.closest('[data-pl-pick]');
     if (card) { pick(card.dataset.plPick); return; }
+    if (e.target.closest('#pl-add')) { if (window.DivisCloud) { markPicked(); close(); window.DivisCloud.addPlayer(); } return; }
     const b = e.target.closest('[data-pl]');
     if (!b) return;
     if (b.dataset.pl === 'close') { markPicked(); close(); }
@@ -255,7 +262,7 @@
       // the player who is playing now was replaced: reload, or the game would later save its old copy over the import
       if (r.replaced && r.id === DB.current()) { markPicked(); location.reload(); return; }
       renderPlayers();
-      setMsg(`${r.replaced ? 'Updated' : 'Added'} ${name}. Click their card to play.`, 'good');
+      setMsg(`${r.replaced ? 'Updated' : 'Added'} ${name}. Click their card to ${ACCOUNTS && !DB.player(r.id).account ? 'make an account for them' : 'play'}.`, 'good');
     }).catch(err => setMsg(err.message || 'Could not read that file.', 'bad'));
   });
 

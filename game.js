@@ -547,6 +547,7 @@
 
   // ------------------------------------------------------------------ match
   function newMatch() {
+    if (window.DivisCloud && !DivisCloud.mayPlay()) return;      // online accounts are on and nobody is logged in: the login screen opens
     const sec = secById(save.section), base = rivalById(save.rival),
       rival = withDifficulty(save.mode === 'sky' && base.sky ? Object.assign({}, base, base.sky) : base, save.diff);   // some rivals fight differently in Sky Smash
     S.match = {

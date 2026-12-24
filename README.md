@@ -93,9 +93,9 @@ Pick **Sky Smash** under "Game mode" in the lobby. Same armory, clash and rivals
 
 ## Players, history and prizes
 
-Everything is saved in this browser on this device (localStorage), so it works offline and on GitHub Pages with no accounts or server.
+Everything is saved in this browser on this device (localStorage) and, with online accounts on (see below), also online.
 
-- **Who's playing?** Click the player chip in the lobby header. Each player has their own name, coins, skins, rivals beaten (also on Hard), secret bosses, prizes, chosen section/rival/difficulty and skill progress. "+ New player" starts at 0 coins with the Cobalt skin. When a device has 2 or more players, the picker opens when the game loads (once per browser tab). Switching reloads the page. There is no PIN, so anyone on the device can open any player.
+- **Who's playing?** Click the player chip in the lobby header. Each player has their own name, coins, skins, rivals beaten (also on Hard), secret bosses, prizes, chosen section/rival/difficulty and skill progress. "+ Add another player" opens the account screen, because every player needs an account (with accounts switched off it is "+ New player", which only asks for a name). A new player starts at 0 coins with the Cobalt skin. When a device has 2 or more players, the picker opens when the game loads (once per browser tab). Switching reloads the page. Players who are logged in on the device can be opened without a password; log out on a shared computer.
 - **History & prizes** (lobby header and match summary):
   - **Points:** coins to spend, coins collected all time (coins + what skins cost), matches, win rate, best and total math score, average right-first-try and time per step, and a "math by section" table.
   - **Prize collection:** skins (with the date unlocked), rivals and bosses (wins against each, ✓ Beaten with the date of the first win, ★ Beaten on Hard; a secret boss stays a "???" card until unlocked), and the Poo Poo Head prize.
@@ -106,12 +106,15 @@ Everything is saved in this browser on this device (localStorage), so it works o
 
 ## Online accounts
 
-Optional: a username and password, so a player's coins, skins, prizes and history follow them to any computer, plus an online leaderboard. It uses a free Supabase project and is off while `online-config.js` is empty. Without an account the game works as before.
+Required to play (since 2026-12-23, the parent's decision): a username and password. A player's coins, skins, prizes and history follow them to any computer, and there is an online leaderboard. It uses a free Supabase project. While `online-config.js` is empty, accounts are off and anyone can play without one.
 
-- **Sign up:** anyone can. 3–16 letters, numbers or `_`, and a password of 8 or more characters. No email. The form warns kids not to use their real name. The player on this device can be put into the new account.
+- **No account, no game:** while nobody is logged in, the login screen covers the lobby and can't be closed, and `newMatch()` refuses to start. A login that runs out never interrupts a match: the login screen comes at the next match or in the lobby. Someone already logged in can keep playing without internet. This is a rule of the game page, not a lock: someone who knows the browser's developer tools could get around it.
+- **Games from before accounts:** the login screen lists players already on the computer. Choosing one without an account offers to put that game into a new account. It can't be added to an account that already has a save.
+
+- **Sign up:** anyone can. 3–16 letters, numbers or `_`, and a password of 8 or more characters. No email. The form warns kids not to use their real name.
 - **Playing:** always from the local copy, so it works offline. Changes are sent about 1.5 s after they happen, never during a fight. The lobby button shows "saved", "saving…" or "not online".
 - **Two computers:** if both changed the save, they are combined: coins earned and spent on both sides are added up, and matches, skins and beaten rivals are joined. This happens in the lobby.
-- **Log out** locks that player on the device until the password is typed. This keeps siblings apart; it does not hide the data from someone who knows the browser's developer tools.
+- **Log out** goes back to the login screen, and that player stays locked on the device until the password is typed. This keeps siblings apart; it does not hide the data from someone who knows the browser's developer tools.
 - **Set up:**
   1. Create a project at supabase.com.
   2. Run `online/schema.sql` in the SQL Editor.
@@ -119,7 +122,7 @@ Optional: a username and password, so a player's coins, skins, prizes and histor
   4. Put the project URL and the **publishable** key in `online-config.js`. Never the secret key.
 - **Forgotten password:** in the SQL Editor, `select divis_admin_set_password('username', 'new password');`
 - **Remove a player:** `select divis_admin_remove('username');`
-- **Free plan:** Supabase pauses a project after a week without use. Restore it from the dashboard. The game keeps working on each device and catches up afterwards.
+- **Free plan:** Supabase pauses a project after a week without use. Restore it from the dashboard. While it is paused, nobody can log in or sign up; players who are already logged in keep playing, and their games catch up afterwards.
 - **Limits:** the database only lets players reach their own save, but the game runs in the browser, so a player can still fake their own score.
 - **Checking the database:** run `online/schema-test.sql` in the SQL Editor after any change to `schema.sql`. It makes test players, tries to break each rule, and ends with an error on purpose, which undoes everything. Look for "ALL OK".
 - **Testing without Supabase:** `node online/test-server.mjs 4187` serves the game with a stand-in for the login and database.
@@ -146,6 +149,6 @@ Optional: a username and password, so a player's coins, skins, prizes and histor
 
 ## Not in the prototype yet
 
-- Playing against real friends online (needs a game server). The leaderboard and player profiles are only this device's `localStorage`; a save file moves a player between devices by hand.
+- Playing against real friends online (needs a game server). Accounts share saves and scores, not live matches.
 - Touch controls for phones and tablets.
 - Balance (scripted player that sidesteps when aimed at and dashes when a ball is close): it beats the Dude in 5 of 8 rounds on Normal and 2 of 4 on Hard. On Easy it wins most rounds. A minigun slows you while firing, so it is a bad pick against him.
