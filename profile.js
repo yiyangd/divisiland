@@ -203,6 +203,7 @@
         <canvas width="152" height="152" data-pl-face="${esc(p.skin)}" aria-hidden="true"></canvas>
         <b>${esc(p.name)}</b>
         <small><span class="coins">● ${num(p.coins)}</span> ·${p.matches} match${p.matches === 1 ? '' : 'es'} · ${p.wins} win${p.wins === 1 ? '' : 's'}</small>
+        ${p.account ? `<small>${p.locked ? '🔒' : '☁'} ${esc(p.account)}${p.locked ? ' · log in to play' : ''}</small>` : ''}
         <small>${p.current ? 'Playing now' : p.last ? `Last played ${when(p.last)}` : 'New player'}</small>
       </button>`).join('') + `
       <form class="pl-card pl-new" id="pl-new">
@@ -218,6 +219,8 @@
 
   function pick(id) {
     markPicked();
+    const p = DB.player(id);
+    if (p.locked && window.DivisCloud) { close(); window.DivisCloud.openLogin(p.account); return; }   // an online account that logged out
     if (id === DB.current()) { close(); return; }
     if (DB.switchTo(id)) location.reload();
   }
@@ -404,7 +407,7 @@
       else if (act === 'more') { shown += PAGE; renderProfile(); }
       else if (act === 'export') exportSave();
       else if (act === 'delete') {
-        $('pf-confirm-text').innerHTML = `Delete <b>${esc(DB.player().name)}</b> and all of their coins, skins, prizes and match history from this device? This can't be undone. Export the save file first if you might want it back.`;
+        $('pf-confirm-text').innerHTML = `Delete <b>${esc(DB.player().name)}</b> and all of their coins, skins, prizes and match history from this device? ${DB.player().account ? `The online account <b>${esc(DB.player().account)}</b> stays: log in to get everything back, as far as it was saved online.` : 'This can\'t be undone. Export the save file first if you might want it back.'}`;
         $('pf-confirm').hidden = false;
       } else if (act === 'delete-no') $('pf-confirm').hidden = true;
       else if (act === 'delete-yes') { if (DB.remove(DB.current())) { markPicked(); location.reload(); } }

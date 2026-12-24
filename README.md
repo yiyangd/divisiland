@@ -104,6 +104,26 @@ Everything is saved in this browser on this device (localStorage), so it works o
 - **Shared by the device:** the leaderboard (it compares every player), 中文辅助, sound and graphics.
 - **Upgrading:** the first time `db.js` runs, the save already in the browser becomes player 1, and that name's entries on the old leaderboard become their first history entries. The old leaderboard kept only the best 30 matches, so earlier games are missing. The old `amc8arena.*` keys are left in place as a backup.
 
+## Online accounts
+
+Optional: a username and password, so a player's coins, skins, prizes and history follow them to any computer, plus an online leaderboard. It uses a free Supabase project and is off while `online-config.js` is empty. Without an account the game works as before.
+
+- **Sign up:** anyone can. 3–16 letters, numbers or `_`, and a password of 8 or more characters. No email. The form warns kids not to use their real name. The player on this device can be put into the new account.
+- **Playing:** always from the local copy, so it works offline. Changes are sent about 1.5 s after they happen, never during a fight. The lobby button shows "saved", "saving…" or "not online".
+- **Two computers:** if both changed the save, they are combined: coins earned and spent on both sides are added up, and matches, skins and beaten rivals are joined. This happens in the lobby.
+- **Log out** locks that player on the device until the password is typed. This keeps siblings apart; it does not hide the data from someone who knows the browser's developer tools.
+- **Set up:**
+  1. Create a project at supabase.com.
+  2. Run `online/schema.sql` in the SQL Editor.
+  3. Turn off Authentication → Sign In / Providers → Email → "Confirm email".
+  4. Put the project URL and the **publishable** key in `online-config.js`. Never the secret key.
+- **Forgotten password:** in the SQL Editor, `select divis_admin_set_password('username', 'new password');`
+- **Remove a player:** `select divis_admin_remove('username');`
+- **Free plan:** Supabase pauses a project after a week without use. Restore it from the dashboard. The game keeps working on each device and catches up afterwards.
+- **Limits:** the database only lets players reach their own save, but the game runs in the browser, so a player can still fake their own score.
+- **Checking the database:** run `online/schema-test.sql` in the SQL Editor after any change to `schema.sql`. It makes test players, tries to break each rule, and ends with an error on purpose, which undoes everything. Look for "ALL OK".
+- **Testing without Supabase:** `node online/test-server.mjs 4187` serves the game with a stand-in for the login and database.
+
 ## Files
 
 - `index.html`: page, overlays and styles.
@@ -116,6 +136,7 @@ Everything is saved in this browser on this device (localStorage), so it works o
   - `amc8arena.p.<id>.<key>`: each player's save (the same keys as before), plus `db.history` (matches) and `db.events` (skin unlocks).
   - `amc8arena.<zh|mute|gfx|board>`: shared by the device.
   - `game.js` reads and writes through `DivisDB.key()`, records each match in `endMatch()`, and shares its lists as `window.DivisGame`.
+- `cloud.js`: online accounts (login screen, saving online, combining saves, online leaderboard). `online-config.js` holds the project's address, and `online/schema.sql` is the whole database.
 - `profile.js`: the "Who's playing?" picker and the History & prizes screen (loads after `game.js`; it injects its own markup and styles).
 - `basics.js`: the basic-skill question makers (31 skills over 5 chapters, English + Chinese). Checked by generating 41,850 questions and re-solving each one independently: every marked answer is right, the three choices always differ, and fractions in questions are in lowest terms.
 - `short-stems.js`: (real AMC problems only) short, plain-word versions (English + Chinese) of the 47 long questions. The game shows these, with the original AMC wording under "Original AMC wording". Lengths for the difficulty pools are measured on these.

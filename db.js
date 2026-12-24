@@ -5,6 +5,9 @@
  *   amc8arena.p.<id>.<key>         that player's save: the same keys game.js used before profiles (name, coins, skins, beaten, …)
  *   amc8arena.p.<id>.db.history    their matches, newest first (at most HISTORY_MAX)
  *   amc8arena.p.<id>.db.events     prizes collected outside a match (skins bought with coins), newest first
+ *   amc8arena.acct.<id>            the online account this player is linked to (cloud.js): { uid, username, rev, base }
+ *   amc8arena.auth.<id>            that account's login on this device; gone after logging out (never part of a save file)
+ *   amc8arena.dirty.<id>           counts changes that are not saved online yet
  *   amc8arena.<zh|mute|gfx|board>  shared by everyone on this device; the leaderboard compares all players
  *
  * The first time this runs, the save that was already here becomes the first player, and the old leaderboard
@@ -38,7 +41,7 @@
   // First run: the save already on this device becomes player 1.
   function migrate() {
     const id = newId();
-    const old = allKeys().filter(k => k.startsWith(P) && !k.startsWith(P + 'p.') && k !== META && !SHARED.has(k.slice(P.length)));
+    const old = allKeys().filter(k => k.startsWith(P) && !/^(p|acct|auth|dirty)\./.test(k.slice(P.length)) && k !== META && !SHARED.has(k.slice(P.length)));
     for (const k of old) { try { ls.setItem(pKey(id, k.slice(P.length)), ls.getItem(k)); } catch (e) { /* full */ } }
     const me = String(read(P + 'name', '') || 'Player').toLowerCase();
     const board = read(P + 'board', []);
@@ -66,9 +69,35 @@
     while (!write(pKey(id, k), list) && list.length > 1) list = list.slice(0, Math.ceil(list.length / 2));
   }
 
+  // Online accounts (cloud.js). A linked player who has logged out is "locked": the picker asks for the password.
+  const side = (kind, id) => P + kind + '.' + id;
+  const drop = k => { try { if (ls) ls.removeItem(k); } catch (e) { /* ignore */ } };
+  const acct = (id = meta.current) => { const a = read(side('acct', id), null); return a && typeof a === 'object' && a.uid ? a : null; };
+  const auth = (id = meta.current) => { const a = read(side('auth', id), null); return a && typeof a === 'object' && a.rt ? a : null; };
+  const setSide = (kind, id, v) => (v ? write(side(kind, id), v) : (drop(side(kind, id)), true));
+  const dirty = (id = meta.current) => Number(read(side('dirty', id), 0)) || 0;
+  let changed = null;                                       // cloud.js is told when the current player's save changes
+  function touch() {
+    if (!acct()) return;
+    write(side('dirty', meta.current), dirty() + 1);
+    if (changed) changed();
+  }
+  const snapshot = (id = meta.current) => exportPlayer(id).save;
+  // Replaces a player's whole save. If the browser's storage is full, the old save is put back.
+  function applySave(id, save) {
+    const pre = pKey(id, ''), old = new Map(allKeys().filter(k => k.startsWith(pre)).map(k => [k, ls.getItem(k)]));
+    const entries = Object.entries(save || {}).filter(([k]) => SAFE_KEY.test(k) && !SHARED.has(k)).slice(0, 500);
+    for (const k of old.keys()) drop(k);
+    if (ls && entries.every(([k, v]) => write(pKey(id, k), v))) return true;
+    for (const k of allKeys()) if (k.startsWith(pre)) drop(k);
+    for (const [k, v] of old) { try { ls.setItem(k, v); } catch (e) { /* it fitted before */ } }
+    return false;
+  }
+
   function summary(p) {
-    const h = history(p.id);
+    const h = history(p.id), a = acct(p.id);
     return {
+      account: a ? String(a.username || '') : '', locked: !!a && !auth(p.id),
       id: p.id, created: p.created, current: p.id === meta.current,
       name: get('name', '', p.id) || 'Player', skin: get('skin', 'cobalt', p.id), coins: Math.max(0, Math.floor(Number(get('coins', 0, p.id))) || 0),
       matches: h.length, wins: h.filter(m => m.won).length, last: h.length ? h[0].t : 0,
@@ -88,6 +117,7 @@
   function remove(id) {
     if (!has(id) || meta.players.length < 2) return false;
     for (const k of allKeys()) if (k.startsWith(`${P}p.${id}.`)) ls.removeItem(k);
+    for (const kind of ['acct', 'auth', 'dirty']) drop(side(kind, id));
     meta.players = meta.players.filter(p => p.id !== id);
     if (meta.current === id) meta.current = meta.players[0].id;
     saveMeta();
@@ -112,6 +142,7 @@
     if (replaced) for (const k of allKeys()) if (k.startsWith(`${P}p.${id}.`)) ls.removeItem(k);
     for (const [k, v] of entries) if (!write(pKey(id, k), v)) throw new Error('There is not enough space on this device to import it.');
     if (!replaced) meta.players.push({ id, created: +(data.player && data.player.created) || Date.now() });
+    if (acct(id)) write(side('dirty', id), dirty(id) + 1);
     saveMeta();
     return { id, replaced };
   }
@@ -124,8 +155,18 @@
     players: () => meta.players.map(summary),
     player: (id = meta.current) => summary(meta.players.find(p => p.id === id) || meta.players[0]),
     get, history, events,
-    addMatch: rec => prepend(meta.current, 'db.history', rec, HISTORY_MAX),
-    addEvent: ev => prepend(meta.current, 'db.events', Object.assign({ t: Date.now() }, ev), EVENTS_MAX),
+    addMatch: rec => { prepend(meta.current, 'db.history', rec, HISTORY_MAX); touch(); },
+    addEvent: ev => { prepend(meta.current, 'db.events', Object.assign({ t: Date.now() }, ev), EVENTS_MAX); touch(); },
+    HISTORY_MAX, EVENTS_MAX,
+    // online accounts (cloud.js)
+    acct, auth, dirty, snapshot, applySave,
+    setAcct: (id, v) => setSide('acct', id, v),
+    setAuth: (id, v) => setSide('auth', id, v),
+    changedKey: k => { if (!SHARED.has(k)) touch(); },      // game.js wrote one of its save keys
+    clean: (id, seen) => { if (dirty(id) === seen) drop(side('dirty', id)); },   // keeps changes made while saving
+    markDirty: id => write(side('dirty', id), dirty(id) + 1),
+    onChange: fn => { changed = fn; },
+    byAccount: uid => (meta.players.find(p => (acct(p.id) || {}).uid === uid) || {}).id || null,
     create,
     switchTo(id) { if (!has(id)) return false; meta.current = id; saveMeta(); return true; },
     remove, exportPlayer, importPlayer,

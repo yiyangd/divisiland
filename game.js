@@ -192,7 +192,10 @@
   const storeKey = key => (window.DivisDB ? DivisDB.key(key) : 'amc8arena.' + key);
   const store = {
     get(key, fallback) { try { const v = localStorage.getItem(storeKey(key)); return v === null ? fallback : JSON.parse(v); } catch (e) { return fallback; } },
-    set(key, value) { try { localStorage.setItem(storeKey(key), JSON.stringify(value)); } catch (e) { /* private mode */ } },
+    set(key, value) {
+      try { localStorage.setItem(storeKey(key), JSON.stringify(value)); } catch (e) { /* private mode */ }
+      if (window.DivisDB) DivisDB.changedKey(key);     // an online account saves it too (cloud.js)
+    },
   };
   const FRAC = /\[\[([^\]\/]+)\/([^\]]+)\]\]/g;
   const POWER = /\^\{([0-9a-z]+)\}/g;
@@ -2646,7 +2649,7 @@
   }
 
   // what the History & prizes screen (profile.js) needs to draw a player's collection
-  window.DivisGame = { SKINS, RIVALS, WEAPONS, DIFFS, SECTIONS, drawPortrait, isUnlocked: unlocked };
+  window.DivisGame = { SKINS, RIVALS, WEAPONS, DIFFS, SECTIONS, drawPortrait, isUnlocked: unlocked, mode: () => S.mode };
 
   // test hooks (the Browser pane throttles requestAnimationFrame when hidden)
   window.__arena = {
