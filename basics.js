@@ -275,7 +275,7 @@
         if (lv === 1) return { prompt: T(`What is [[${p}/${d}]] of ${N}?`, `${N} 的 [[${p}/${d}]] 是多少？`), right: num(k * p), takeaway: T(`${N} ÷ ${d} × ${p} = ${k} × ${p} = ${k * p}`),
           wrongs: [W(num(k), `That's [[1/${d}]]. Now multiply by ${p}.`, `那只是 [[1/${d}]]，还要乘 ${p}。`), W(num(N * p), `Divide by ${d} too.`, `还要除以 ${d}。`)] };
         const M = k * p;
-        return { prompt: T(`[[${p}/${d}]] of a number is ${M}. What is the number?`, `一个数的 [[${p}/${d}]] 是 ${M}。这个数是多少？`), right: num(N),
+        return { prompt: T(`[[${p}/${d}]] of what number is ${M}?`, `一个数的 [[${p}/${d}]] 是 ${M}。这个数是多少？`), right: num(N),
           takeaway: T(`${M} ÷ ${p} × ${d} = ${k} × ${d} = ${N}`),
           wrongs: [W(frac(M * p, d), `${M} is the part. Go backwards: ÷ ${p} × ${d}.`, `${M} 是部分，要倒着算：÷ ${p} × ${d}。`), W(num(k), `${M} ÷ ${p} = ${k} is one piece. There are ${d} pieces.`, `${M} ÷ ${p} = ${k} 只是一份，一共有 ${d} 份。`)] };
       },
@@ -346,7 +346,7 @@
           const known = [rnd(1, 9), rnd(0, 9), rnd(0, 9)], s = known.reduce((x, y) => x + y, 0);
           let dd = (9 - s % 9) % 9; if (dd === 0) return SKILLS['4.1'][0].q(2);
           const shown = `${known[0]}${known[1]}□${known[2]}`, w1 = (dd + 3) % 10, w2 = s % 9;
-          return { prompt: T(`Which digit in the box makes ${shown} divisible by 9?`, `方框里填几，${shown} 能被 9 整除？`), right: num(dd),
+          return { prompt: T(`${shown} is divisible by 9. □ = ?`, `方框里填几，${shown} 能被 9 整除？`), right: num(dd),
             takeaway: T(`${known.join(' + ')} = ${s}; ${s} + ${dd} = ${s + dd}, a multiple of 9.`, `${known.join(' + ')} = ${s}；${s} + ${dd} = ${s + dd}，是 9 的倍数。`),
             wrongs: [W(num(w1), `Digit sum would be ${s + w1}: not a multiple of 9.`, `数字和会是 ${s + w1}，不是 9 的倍数。`),
               W(num(w2), `Digit sum would be ${s + w2}: not a multiple of 9.`, `数字和会是 ${s + w2}，不是 9 的倍数。`)],
@@ -489,24 +489,24 @@
       q(lv) {
         let { a, b, g, l } = pairWithGcd(Math.min(lv + 1, 2));
         if (lv === 2) { g = pick([2, 3, 5, 10]); let m, n; do { m = rnd(2, 5); n = rnd(2, 5); } while (m === n || gcd(m, n) !== 1); a = g * m; b = g * n; l = g * m * n; }   // divide by an easy GCF
-        if (lv === 2) return { prompt: T(`Two numbers multiply to ${a * b}. Their GCF is ${g}. What is their LCM?`, `两个数的积是 ${a * b}，最大公因数是 ${g}。最小公倍数是多少？`), right: num(l),
+        if (lv === 2) return { prompt: T(`a × b = ${a * b}, GCF = ${g}. LCM = ?`, `a × b = ${a * b}，最大公因数 ${g}。最小公倍数？`), right: num(l),
           takeaway: T(`${a * b} ÷ ${g} = ${l}`), wrongs: [W(num(a * b * g), `Divide by the GCF; don't multiply.`, `要除以最大公因数，不是乘。`), W(num(a * b / g / g), `Divide by ${g} only once.`, `只除以 ${g} 一次。`)] };
-        return { prompt: T(`GCF of ${a} and ${b} is ${g}. What is their LCM?`, `${a} 和 ${b} 的最大公因数是 ${g}，最小公倍数是多少？`), right: num(l),
+        return { prompt: T(`GCF of ${a} and ${b} is ${g}. LCM = ?`, `${a} 和 ${b} 的最大公因数是 ${g}，最小公倍数是多少？`), right: num(l),
           takeaway: T(`${a} × ${b} ÷ ${g} = ${a * b} ÷ ${g} = ${l}`),
           wrongs: [W(num(a * b), `${a} × ${b} still needs ÷ ${g}.`, `${a} × ${b} 还要 ÷ ${g}。`), W(num(l / g), `Divide ${a} × ${b} by ${g} once, not twice.`, `${a} × ${b} 只除以 ${g} 一次。`)] };
       },
     },
     {
       key: 'together', title: T('"Together again" means LCM', '“再次同时”用最小公倍数'),
-      rule: T('Rule: if two things repeat every a and every b, they happen together again after LCM(a, b).',
-        '方法：两件事分别每隔 a、每隔 b 发生一次，下一次同时发生要过最小公倍数 (a, b)。'),
+      rule: T('Rule: "together again" = LCM of the two times.',
+        '方法：“再次同时” = 两个时间的最小公倍数。'),
       q(lv) {
         const { a, b, l } = pairWithGcd(lv === 0 ? 0 : 1);
         const story = pick([
-          T(`Light A flashes every ${a} seconds, light B every ${b} seconds. They flash together now. In how many seconds will they flash together again?`,
-            `A 灯每 ${a} 秒闪一次，B 灯每 ${b} 秒闪一次。现在同时闪，再过多少秒会再次同时闪？`),
-          T(`Bus A leaves every ${a} minutes, bus B every ${b} minutes. Both leave now. When do they next leave together (minutes)?`,
-            `A 车每 ${a} 分钟发一班，B 车每 ${b} 分钟发一班。现在同时发车，再过几分钟会再次同时发车？`),
+          T(`Two lights flash every ${a} s and ${b} s. When together again?`,
+            `两盏灯每 ${a} 秒、${b} 秒闪一次。几秒后再次同时闪？`),
+          T(`Two buses leave every ${a} min and ${b} min. When together again?`,
+            `两辆车每 ${a} 分钟、${b} 分钟发一班。几分钟后再次同时发车？`),
         ]);
         return { prompt: story, right: num(l), takeaway: T(`LCM(${a}, ${b}) = ${l}`, `最小公倍数 (${a}, ${b}) = ${l}`),
           wrongs: [W(num(a * b), `${a} × ${b} works, but they meet earlier, at the LEAST common multiple.`, `${a} × ${b} 也行，但它们会更早相遇，要求最小公倍数。`),
@@ -515,12 +515,12 @@
     },
     {
       key: 'groups', title: T('"Equal groups" means GCF', '“平均分组”用最大公因数'),
-      rule: T('Rule: to split a and b into the most identical groups with nothing left over, use GCF(a, b).',
-        '方法：把 a 个和 b 个东西分成尽量多的相同小组，没有剩余，用最大公因数 (a, b)。'),
+      rule: T('Rule: most equal groups, nothing left over = GCF.',
+        '方法：平均分成最多组、没有剩余 = 最大公因数。'),
       q(lv) {
         const { a, b, g, l } = pairWithGcd(lv === 0 ? 0 : 1);
-        return { prompt: T(`${a} red and ${b} blue beads go into identical bags, with no beads left over. What is the most bags?`,
-          `${a} 颗红珠子和 ${b} 颗蓝珠子装进完全相同的袋子，不能有剩余。最多能装几袋？`), right: num(g),
+        return { prompt: T(`Share ${a} red and ${b} blue beads equally. Most bags?`,
+          `${a} 颗红珠、${b} 颗蓝珠平均分。最多几袋？`), right: num(g),
           takeaway: T(`GCF(${a}, ${b}) = ${g} bags, each with ${a / g} red and ${b / g} blue.`, `最大公因数 (${a}, ${b}) = ${g} 袋，每袋 ${a / g} 颗红、${b / g} 颗蓝。`),
           wrongs: [W(num(l), `${l} is the LCM: you can't make more bags than beads.`, `${l} 是最小公倍数：袋子数不能比珠子还多。`),
             W(num(smallCommon(g)), `${smallCommon(g)} bags work, but you can make more.`, `${smallCommon(g)} 袋可以，但还能分更多袋。`)],
@@ -535,13 +535,13 @@
         if (lv < 2) {
           const k = lv === 0 ? rnd(3, 9) : rnd(6, 12), N = lv === 0 ? pick([50, 100]) : pick([100, 200]), q = Math.floor(N / k);
           if (N % k === 0) return SKILLS['4.2'][5].q(lv);
-          return { prompt: T(`How many multiples of ${k} are there from 1 to ${N}?`, `1 到 ${N} 中有多少个 ${k} 的倍数？`), right: num(q),
+          return { prompt: T(`How many multiples of ${k} from 1 to ${N}?`, `1 到 ${N} 中有多少个 ${k} 的倍数？`), right: num(q),
             takeaway: T(`${N} ÷ ${k} = ${q} remainder ${N % k}, so ${q}.`, `${N} ÷ ${k} = ${q} 余 ${N % k}，所以有 ${q} 个。`),
             wrongs: [W(num(q + 1), `${k} × ${q + 1} = ${k * (q + 1)} is more than ${N}.`, `${k} × ${q + 1} = ${k * (q + 1)}，超过 ${N} 了。`), W(num(q - 1), `${k} × ${q} = ${k * q} still counts.`, `${k} × ${q} = ${k * q} 也要算进去。`)] };
         }
         let a, b; do { a = rnd(2, 6); b = rnd(3, 10); } while (a === b || gcd(a, b) === 1 || a % b === 0 || b % a === 0);
         const N = pick([100, 120, 200]), L = lcm(a, b), q = Math.floor(N / L);
-        return { prompt: T(`How many numbers from 1 to ${N} are multiples of both ${a} and ${b}?`, `1 到 ${N} 中，有多少个数同时是 ${a} 和 ${b} 的倍数？`), right: num(q),
+        return { prompt: T(`1 to ${N}: how many multiples of both ${a} and ${b}?`, `1 到 ${N} 中，有多少个数同时是 ${a} 和 ${b} 的倍数？`), right: num(q),
           takeaway: T(`LCM(${a}, ${b}) = ${L}; ${N} ÷ ${L} = ${q}.`, `最小公倍数 (${a}, ${b}) = ${L}；${N} ÷ ${L} = ${q}。`),
           wrongs: [W(num(Math.floor(N / (a * b))), `Use the LCM ${L}, not ${a} × ${b} = ${a * b}.`, `要用最小公倍数 ${L}，不是 ${a} × ${b} = ${a * b}。`),
             W(num(Math.floor(N / a) + Math.floor(N / b)), 'That counts multiples of EITHER number. "Both" means multiples of the LCM.', '那是数“其中一个”的倍数。“同时”要用最小公倍数。')],
@@ -612,7 +612,7 @@
         while (Object.values(f).every(e => e % 2 === 0) || factorValue(f) > (lv === 0 ? 30 : lv === 1 ? 100 : 200));
         const n = factorValue(f), k = Object.keys(f).reduce((x, p) => x * (f[p] % 2 ? Number(p) : 1), 1);
         const odd = Object.keys(f).filter(p => f[p] % 2);
-        return { prompt: T(`Smallest whole number k so that ${n} × k is a perfect square?`, `使 ${n} × k 成为完全平方数的最小正整数 k 是多少？`), right: num(k),
+        return { prompt: T(`${n} × k is a perfect square. Smallest k?`, `使 ${n} × k 成为完全平方数的最小正整数 k 是多少？`), right: num(k),
           takeaway: T(`${n} = ${factorText(f)}; odd powers on ${odd.join(' and ')}, so k = ${k}.`, `${n} = ${factorText(f)}；${odd.join('、')} 的指数是奇数，所以 k = ${k}。`),
           wrongs: [W(num(n), `${n} × ${n} works, but a smaller k is enough.`, `${n} × ${n} 也可以，但有更小的 k。`),
             W(num(k === 2 ? 3 : 2), `Check ${n} = ${factorText(f)}: which powers are odd?`, `看 ${n} = ${factorText(f)}：哪些指数是奇数？`)],
