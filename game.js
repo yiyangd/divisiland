@@ -26,6 +26,7 @@
   // Reading time: the answers stay hidden while you read, and the answer clock only starts after that.
   const READ_FIRST = 10, READ_STEP = 3;   // seconds for a new question / for each later step
   const SHIELD_PRICE = 80, SHIELD_HP = 25;
+  const TOTEM_PRICE = 1000;        // the shop's Tiki Tiki Totem: kept until it saves you, one at a time
   const TOTEM_SAFE = 1.2;          // Tiki Totem: one revive per round; a short safe time after it
   // Block-game PvP feel: jump (hits while falling are critical), sprint (extra knockback), healing pies, hotbar.
   const GRAVITY = 1500, JUMP_V = 430, CRIT_MUL = 1.5, SPRINT_MUL = 1.32, SPRINT_KNOCK = 2.2;
@@ -71,6 +72,15 @@
       blurb: 'A storm of bolts. Huge damage if you keep it on target, but you move slower while firing.', dmgLabel: '3 × lots', speedLabel: 'Insane', reachLabel: 'Ranged' },
     rocket: { id: 'rocket', name: 'Exponent Rocket Launcher', price: 800, kind: 'shot', proj: 'rocket', dmg: 38, splash: 90, cd: 1.5, range: 900, speed: 600, life: 1.8, knock: 60, color: '#fb923c', aiRange: 380, aimTol: 0.12,
       blurb: 'Rockets explode: anything near the blast gets hit, even around a pillar edge. Big knockback.', dmgLabel: '38 blast', speedLabel: 'Slow', reachLabel: 'Ranged' },
+    // legendary guns: they take most of a match to save up for
+    laser: { id: 'laser', name: 'Infinity Laser', price: 1000, kind: 'shot', proj: 'laser', dmg: 4, cd: 0.08, range: 900, speed: 1900, life: 0.5, knock: 1, color: '#ff4fd8', aiRange: 340, aimTol: 0.1,
+      blurb: 'Hold the button for a non-stop laser. It never spreads, so every shot goes exactly where you aim.', dmgLabel: '4 × lots', speedLabel: 'Insane', reachLabel: 'Very long' },
+    freeze: { id: 'freeze', name: 'Zero Freeze Ray', price: 1200, kind: 'shot', proj: 'ice', dmg: 18, slow: 1.6, cd: 0.6, range: 800, speed: 950, life: 0.9, knock: 4, color: '#a5f3fc', aiRange: 320, aimTol: 0.12,
+      blurb: 'Ice shots freeze their legs: anyone you hit moves at half speed for 1.6 seconds.', dmgLabel: '18 + freeze', speedLabel: 'Medium', reachLabel: 'Long' },
+    firework: { id: 'firework', name: 'Factorial Fireworks', price: 1500, kind: 'shot', proj: 'firework', pellets: 3, spread: 0.16, dmg: 26, splash: 80, cd: 1.4, range: 850, speed: 700, life: 1.3, knock: 24, color: '#fde047', aiRange: 300, aimTol: 0.14,
+      blurb: 'Fires 3 exploding fireworks at once. Up close, all three can hit.', dmgLabel: '3 × 26 blast', speedLabel: 'Slow', reachLabel: 'Ranged' },
+    blackhole: { id: 'blackhole', name: 'Black Hole Cannon', price: 2000, kind: 'shot', proj: 'hole', dmg: 75, splash: 130, pull: 170, pullR: 260, cd: 2.4, range: 850, speed: 330, life: 2.7, knock: 50, color: '#a855f7', aiRange: 330, aimTol: 0.14,
+      blurb: 'The ultimate gun. A slow black hole drags your rival in, then blows up. Dashing escapes the pull.', dmgLabel: '75 blast', speedLabel: 'Very slow', reachLabel: 'Ranged' },
     // The Dude's weapon (secret boss only, not in the shop): twin cannons, one hit knocks out anyone.
     // Fair warning: it glows and shows its aim line before it fires, so moving or dashing dodges it.
     yara: { id: 'yara', name: 'Yara Yara Cannons', price: 0, kind: 'shot', proj: 'ball', oneShot: true, dmg: Infinity, cd: 3.4, charge: 1.1, lock: 0.45, range: 900, speed: 340, life: 2.8, knock: 40, color: '#fb923c',
@@ -85,7 +95,7 @@
     mace: { id: 'mace', name: 'Gravity Mace', price: 0, kind: 'melee', dmg: 12, cd: 0.65, range: 90, arc: 1.7, knock: 26, color: '#c4b5fd',
       blurb: 'Hits harder the farther you fall: launch up, then dive onto your rival for a SMASH.', dmgLabel: '12 + fall', speedLabel: 'Medium', reachLabel: 'Medium' },
   };
-  const WEAPON_ORDER = ['staff', 'blades', 'bow', 'spear', 'pi', 'cannon', 'shotgun', 'hammer', 'railgun', 'sword', 'minigun', 'rocket'];
+  const WEAPON_ORDER = ['staff', 'blades', 'bow', 'spear', 'pi', 'cannon', 'shotgun', 'hammer', 'railgun', 'sword', 'minigun', 'rocket', 'laser', 'freeze', 'firework', 'blackhole'];
 
   const SKINS = [
     { id: 'cobalt', name: 'Cobalt', price: 0, body: '#3b82f6', rim: '#1e3a8a', accent: '#dbeafe' },
@@ -405,7 +415,7 @@
       `<button type="button" class="pick diff" data-diff="${k}" aria-pressed="${k === save.diff}"><strong>${d.label}</strong><small>${esc(d.blurb)}</small></button>`).join('');
     $('in-real').checked = !!save.real;
     $('mode-list').innerHTML = [
-      ['classic', 'Classic Arena', 'All 12 weapons, bow, pies and hotbar.'],
+      ['classic', 'Classic Arena', 'All 16 weapons, bow, pies and hotbar.'],
       ['sky', 'Sky Smash', 'Gravity Mace, Gust Charges and a glider. Launch up, then dive for a SMASH.'],
     ].map(([k, t, b]) => `<button type="button" class="pick diff" data-mode="${k}" aria-pressed="${k === save.mode}"><strong>${t}</strong><small>${b}</small></button>`).join('');
 
@@ -540,6 +550,7 @@
       diff: save.diff,
       mode: save.mode === 'sky' ? 'sky' : 'classic',
       extraGusts: { p: 0, r: 0 },           // Sky Smash: gust charges bought in the shop for the next round
+      totem: false,                         // you own a Tiki Tiki Totem (kept until it saves you)
       pies: { p: 0, r: 0 },                 // Golden Pies (healing), kept until eaten
       sec, rival, round: 0,
       wins: { p: 0, r: 0 },
@@ -960,6 +971,11 @@
         <button type="button" class="btn primary" data-buy="pie" ${m.pies.p >= PIE_MAX || !canPay(m, PIE_PRICE) ? 'disabled' : ''}>${m.pies.p >= PIE_MAX ? 'Full' : `Buy · ● ${priceTag(m, PIE_PRICE)}`}</button></div>
       <div class="muted" style="font-size:13.5px">Press <kbd>R</kbd> in a fight to eat one: heals ${PIE_HEAL} and adds ${PIE_GOLD} gold health. Takes ${EAT_TIME} s, so eat somewhere safe. Keeps until eaten (max ${PIE_MAX}).</div>
     </div>`);
+    cards.push(`<div class="weapon ${m.totem ? 'eq' : ''}">
+      <div class="row"><strong style="color:#4ade80">Tiki Tiki Totem</strong>
+        <button type="button" class="btn primary" data-buy="totem" ${m.totem || !canPay(m, TOTEM_PRICE) ? 'disabled' : ''}>${m.totem ? 'Ready' : `Buy · ● ${priceTag(m, TOTEM_PRICE)}`}</button></div>
+      <div class="muted" style="font-size:13.5px">Knocked out? The totem brings you back with half your health. Works once, and keeps until it saves you. Then you can buy another.</div>
+    </div>`);
     $('sh-weapons').innerHTML = cards.join('');
 
     const rl = m.rivalLast, r = m.rival;
@@ -983,6 +999,9 @@
     } else if (id === 'pie') {
       if (m.pies.p >= PIE_MAX || !canPay(m, PIE_PRICE)) return;
       pay(m, PIE_PRICE); m.pies.p++; sfx('buy');
+    } else if (id === 'totem') {
+      if (m.totem || !canPay(m, TOTEM_PRICE)) return;
+      pay(m, TOTEM_PRICE); m.totem = true; sfx('buy');
     } else if (id === 'gust') {
       if (m.extraGusts.p >= SKY.gustExtraMax || !canPay(m, SKY.gustPrice)) return;
       pay(m, SKY.gustPrice); m.extraGusts.p++; sfx('buy');
@@ -1013,7 +1032,7 @@
       hp: 200, max: 200, shield: 0, ult: 0, ultT: 0,
       atkCd: 0, swing: 0, swingMax: SWING_T, swingDir: 0, pending: 0,
       dashT: 0, dashCd: 0, dashDx: 0, dashDy: 0, popT: 0,   // popT: Shade's pause after she pops out behind you
-      flash: 0, trail: [], moving: false, st: null, totem: false, safe: 0, aimT: 0, burstN: 0, burstT: 0,
+      flash: 0, trail: [], moving: false, st: null, totem: false, safe: 0, aimT: 0, burstN: 0, burstT: 0, slowT: 0,   // slowT: Freeze Ray
       z: 0, vz: 0,              // height while jumping
       draw: 0, drawGoal: 1,     // bow string pull, 0 … 1
       eatT: 0, sprint: false, sprintCd: 0, combo: 0,
@@ -1048,6 +1067,7 @@
     if (m.shield.r) r.shield = SHIELD_HP;
     if (m.rival.hp) r.hp = r.max = m.rival.hp;   // some rivals are tougher than 200
     r.totem = !!m.rival.totem;              // the Dude gets a fresh Tiki Totem every round
+    p.totem = m.totem;                      // yours is bought in the shop
     if (m.rival.reviveScope === 'round') m.revives = m.rival.revives || 0;
     const firstThisRound = m.steps.filter(s => s.round === m.round && s.first).length;
     p.ult = Math.min(60, firstThisRound * 12);
@@ -1287,7 +1307,7 @@
   }
 
   function stepFighter(f, o, c, dt) {
-    f.atkCd -= dt; f.dashCd -= dt; f.flash -= dt; f.safe -= dt; f.sprintCd -= dt; f.popT -= dt;
+    f.atkCd -= dt; f.dashCd -= dt; f.flash -= dt; f.safe -= dt; f.sprintCd -= dt; f.popT -= dt; f.slowT -= dt;
     f.calm = (f.calm || 0) + dt;
     if (f.ai && f.ai.regen && f.calm > 2 && f.hp > 0 && f.hp < f.max) {   // Mint: heals after 2 s without being hit
       f.hp = Math.min(f.max, f.hp + f.ai.regen * dt);
@@ -1376,7 +1396,7 @@
       const l = Math.hypot(mx, my);
       if (l > 0) { mx /= l; my /= l; }
       const sp = (f.ai ? f.ai.speed : PLAYER_SPEED) * (f.swing > 0 ? 0.7 : 1) * (f.aimT > 0 || f.burstN > 0 ? 0.35 : 1)
-        * (f.sprint ? SPRINT_MUL : 1) * (f.eatT > 0 ? 0.4 : 1) * (f.draw > 0 ? 0.55 : 1)
+        * (f.sprint ? SPRINT_MUL : 1) * (f.eatT > 0 ? 0.4 : 1) * (f.draw > 0 ? 0.55 : 1) * (f.slowT > 0 ? 0.5 : 1)
         * (sky && f.z > groundAt(f) + 0.5 ? 0.55 : 1);   // Sky Smash: less control in the air (gliding is different)
       f.x += mx * sp * dt; f.y += my * sp * dt;
       f.moving = l > 0;
@@ -1507,10 +1527,11 @@
         const a = base + (n > 1 ? (i / (n - 1) - 0.5) * w.spread + (Math.random() - 0.5) * 0.05 : (Math.random() - 0.5) * (w.spread || 0));
         const roll = w.proj === 'die' ? 1 + Math.floor(Math.random() * 6) : 0;
         S.f.proj.push({ kind: w.proj, x: f.x + Math.cos(a) * 32, y: f.y + Math.sin(a) * 32, vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, owner: f, roll,
-          dmg: Math.round((roll || 1) * w.dmg * pow), life: w.life, spin: Math.random() * 6, knock: w.knock });
+          dmg: Math.round((roll || 1) * w.dmg * pow), life: w.life, spin: Math.random() * 6, knock: w.knock,
+          splash: w.splash, slow: w.slow, pull: w.pull, pullR: w.pullR, color: w.color });
       }
       f.swing = 0.12; f.swingMax = 0.12;
-      sfx(w.id === 'railgun' || w.id === 'shotgun' ? 'boom' : 'shot');
+      sfx(['railgun', 'shotgun', 'firework', 'blackhole'].includes(w.id) ? 'boom' : 'shot');
     }
   }
 
@@ -1635,9 +1656,10 @@
   function revive(f) {
     const F = S.f;
     f.totem = false;
+    if (f.side === 'p') { S.match.totem = false; f.draw = 0; f.glide = false; }   // your bought totem is used up
     f.hp = Math.round(f.max / 2);
     f.safe = TOTEM_SAFE; f.ultT = 0; f.pending = 0;
-    F.fx.push({ type: 'totem', x: f.x, y: f.y, t: 1.6, life: 1.6 });
+    F.fx.push({ type: 'totem', who: f.side, x: f.x, y: f.y, t: 1.6, life: 1.6 });
     F.fx.push({ type: 'ring', x: f.x, y: f.y, r: 10, max: 110, t: 0.6, life: 0.6, color: '#4ade80' });
     for (let i = 0; i < 26; i++) {
       const a = Math.random() * Math.PI * 2, sp = 80 + Math.random() * 220;
@@ -1734,7 +1756,7 @@
   // floating text over a fighter (for you it shows under the crosshair instead)
   function addNum(f, text, color, dh = 0) { S.f.nums.push({ x: f.x, y: f.y, h: 104 + dh, who: f.side, text, color, t: 0.9 }); }
 
-  const PROJ_R = { ball: 14, die: 7, bolt: 5, pellet: 4, rail: 5, arrow: 5, rocket: 8, poo: 7 };
+  const PROJ_R = { ball: 14, die: 7, bolt: 5, pellet: 4, rail: 5, arrow: 5, rocket: 8, poo: 7, laser: 5, ice: 7, firework: 7, hole: 16 };
 
   // Boom's bomb: sits on the floor blinking, then blows up (same blast as a rocket, a bit bigger)
   const BOMB = { fuse: 1.1, dmg: 30, splash: 100, knock: 70 };
@@ -1748,8 +1770,9 @@
   // rockets (and bombs) explode: whoever is inside the blast gets hit (the shooter is safe)
   function explode(p) {
     const F = S.f, w = p.splash ? p : p.owner.weapon && p.owner.weapon.splash ? p.owner.weapon : WEAPONS.rocket;
-    F.fx.push({ type: 'ring', x: p.x, y: p.y, r: 10, max: w.splash, t: 0.4, life: 0.4, color: '#fb923c' });
-    for (let i = 0; i < 18; i++) spark(p.x, p.y, 50, (Math.random() - 0.5) * 420, (Math.random() - 0.5) * 420, Math.random() * 360, 0.45, i % 2 ? '#fde047' : '#f97316');
+    F.fx.push({ type: 'ring', x: p.x, y: p.y, r: 10, max: w.splash, t: 0.4, life: 0.4, color: p.kind === 'hole' ? '#a855f7' : '#fb923c' });
+    for (let i = 0; i < 18; i++) spark(p.x, p.y, 50, (Math.random() - 0.5) * 420, (Math.random() - 0.5) * 420, Math.random() * 360, 0.45,
+      p.kind === 'hole' ? (i % 2 ? '#c084fc' : '#4c1d95') : p.kind === 'firework' ? RAINBOW[i % RAINBOW.length] : i % 2 ? '#fde047' : '#f97316');
     F.shake = Math.min(12, F.shake + 6);
     sfx('blast');
     const target = p.owner === F.p ? F.r : F.p;
@@ -1770,6 +1793,13 @@
         continue;
       }
       if (p.kind === 'bomb') { if (p.life <= 0) { p.dead = true; explode(p); } continue; }   // only the fuse sets it off
+      if (p.pull) {                          // a black hole drags the other fighter toward it (a dash breaks free)
+        const t = p.owner === F.p ? F.r : F.p, dx = p.x - t.x, dy = p.y - t.y, d = Math.hypot(dx, dy) || 1;
+        if (d < p.pullR && t.dashT <= 0 && t.safe <= 0) {
+          const mv = Math.min(d, p.pull * ((t.ai && t.ai.heavy) || 1) * dt);
+          t.x += dx / d * mv; t.y += dy / d * mv; collide(t);
+        }
+      }
       const pr = PROJ_R[p.kind] || 7, big = p.kind === 'ball';
       if (p.trail) { p.trail.push({ x: p.x, y: p.y }); if (p.trail.length > 12) p.trail.shift(); }
       let dead = p.life <= 0 || p.x < AR.x || p.x > AR.x + AR.w || p.y < AR.y || p.y > AR.y + AR.h;
@@ -1777,13 +1807,17 @@
       const target = p.owner === F.p ? F.r : F.p;
       if (!dead && Math.hypot(p.x - target.x, p.y - target.y) < target.r + pr + 2) {
         const l = Math.hypot(p.vx, p.vy) || 1;
-        if (p.kind === 'rocket') dead = true;                       // the blast does the damage
+        if (p.splash) dead = true;                       // the blast does the damage
         else if (hit(target, p.dmg, p.owner, p.vx / l, p.vy / l, p.knock || 8)) {
           dead = true;
+          if (p.slow && !F.over) {
+            if (target.slowT <= 0) addNum(target, 'FROZEN!', '#a5f3fc', 26);
+            target.slowT = p.slow;
+          }
           if (p.crit) addNum(target, 'CRIT!', '#fde047', 26);
         }
       }
-      if (dead && p.kind === 'rocket') { p.dead = true; explode(p); continue; }
+      if (dead && p.splash) { p.dead = true; explode(p); continue; }
       if (dead) {
         p.dead = true;
         const sp = big ? 400 : 200, col = big ? '#fb923c' : (p.owner.weapon && p.owner.weapon.color) || '#fbcfe8';
@@ -2043,9 +2077,9 @@
   }
 
   // ------------------------------------------------------------------ input
-  const HOTKEYS = '1234567890-=';             // weapon slots 1-12 on the hotbar
+  const HOTKEYS = '1234567890-=[]\\;';        // weapon slots 1-16 on the hotbar
   // the same keys by position on the keyboard, so they still work while Shift (sprint) is held
-  const SLOT_CODES = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus', 'Equal'];
+  const SLOT_CODES = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus', 'Equal', 'BracketLeft', 'BracketRight', 'Backslash', 'Semicolon'];
   const MOVE_KEYS = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'j', ' ', 'shift']);
   let lastW = 0;
   window.addEventListener('keydown', e => {
@@ -2255,7 +2289,7 @@
       const nw = c.measureText(s.name).width;
       c.font = '600 13px system-ui, sans-serif'; c.fillStyle = '#94a3c9';
       const extra = s.right ? (m.rival.revives ? ` · 💩 revives × ${m.revives}` : '') : (m.lives > 0 ? ` · ❤ extra lives × ${m.lives}` : '');
-      c.fillText(`${f.weapon.name}${f.shield > 0 ? ' · shield ' + Math.ceil(f.shield) : ''}${f.totem ? ' · Tiki Totem' : ''}${extra}`, s.right ? nx - nw - 12 : nx + nw + 12, 30);
+      c.fillText(`${f.weapon.name}${f.shield > 0 ? ' · shield ' + Math.ceil(f.shield) : ''}${f.totem ? (s.right ? ' · Tiki Totem' : ' · Tiki Tiki Totem') : ''}${extra}`, s.right ? nx - nw - 12 : nx + nw + 12, 30);
       bar(c, s.x, 40, 440, 18, f.hp / f.max, f.hp / f.max > 0.3 ? (s.right ? '#fb7185' : '#4ade80') : '#f87171', '#1b2650', s.right);
       if (f.shield > 0) bar(c, s.right ? s.x + 440 - 440 * f.shield / f.max : s.x, 40, 440 * f.shield / f.max, 5, 1, '#67e8f9', 'rgba(0,0,0,0)', s.right);
       c.font = '800 12px system-ui, sans-serif'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.7)'; c.fillStyle = '#fff';
@@ -2314,7 +2348,11 @@
     });
     c.globalAlpha = 1;
     for (const e of F.fx) if (e.type === 'totem') {     // Tiki Totem revive: a big totem rises over the Dude
-      const k = e.t / e.life, q = P3(e.x, 150 + (1 - k) * 60, e.y); if (!q.on) continue;
+      const k = e.t / e.life;
+      if (e.who === 'p') {                       // yours: it rises in front of you
+        c.globalAlpha = Math.min(1, k * 2); drawTotem(c, W / 2, H / 2 - 60 - (1 - k) * 70, 2.6); c.globalAlpha = 1; continue;
+      }
+      const q = P3(e.x, 150 + (1 - k) * 60, e.y); if (!q.on) continue;
       c.globalAlpha = Math.min(1, k * 2); drawTotem(c, q.x, q.y, clamp(1.6 * q.s, 0.4, 3)); c.globalAlpha = 1;
     }
     const r = F.r, tag = P3(r.x, 124, r.y);
@@ -2432,8 +2470,9 @@
 
   // block-game style hotbar (keys 1–9 0 - = / mouse wheel), hearts above it, pies next to it
   function weaponPanel(c, F) {
-    // at least 9 slots (empty ones dimmed), so the hearts and labels above never squeeze together; up to 12 (keys 0 - =)
-    const p = F.p, slots = hotbar('p'), n = Math.max(9, slots.length), sz = 46, gap = 4;
+    // at least 9 slots (empty ones dimmed), so the hearts and labels above never squeeze together; up to 16 (keys 0 - = [ ] \ ;),
+    // which get smaller past 12 so they stay clear of the minimap
+    const p = F.p, slots = hotbar('p'), n = Math.max(9, slots.length), gap = 4, sz = n > 12 ? Math.floor(600 / n) - gap : 46, small = sz < 46;
     const x0 = W / 2 - (n * (sz + gap) - gap) / 2, y0 = H - sz - 14;
     for (let i = slots.length; i < n; i++) {
       const x = x0 + i * (sz + gap);
@@ -2443,9 +2482,9 @@
     slots.forEach((id, i) => {
       const w = WEAPONS[id], x = x0 + i * (sz + gap), sel = p.weapon.id === id;
       c.fillStyle = sel ? 'rgba(255,255,255,.22)' : 'rgba(10,14,30,.72)'; c.fillRect(x, y0, sz, sz);
-      c.fillStyle = w.color; c.fillRect(x + 8, y0 + 9, sz - 16, 11);
-      c.font = '700 10px system-ui, sans-serif'; c.fillStyle = '#e2e8f0'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillText(w.name.split(' ').pop().slice(0, 8), x + sz / 2, y0 + 32);
+      c.fillStyle = w.color; c.fillRect(x + (small ? 5 : 8), y0 + (small ? 12 : 9), sz - (small ? 10 : 16), small ? 7 : 11);
+      c.font = small ? '700 8px system-ui, sans-serif' : '700 10px system-ui, sans-serif'; c.fillStyle = '#e2e8f0'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(w.name.split(' ').pop().slice(0, small ? 6 : 8), x + sz / 2, y0 + (small ? sz - 7 : 32));
       c.textAlign = 'left'; c.fillStyle = 'rgba(255,255,255,.65)'; c.fillText(HOTKEYS[i] || '', x + 3, y0 + 7);
       if (sel && p.atkCd > 0) {
         const k = clamp(p.atkCd / w.cd, 0, 1);
@@ -2470,6 +2509,7 @@
     }
     let status = p.weapon.name, col = p.weapon.color;
     if (p.eatT > 0) { status = `Eating… ${p.eatT.toFixed(1)} s`; col = '#facc15'; }
+    else if (p.slowT > 0) { status = 'Frozen: half speed!'; col = '#a5f3fc'; }
     else if (p.draw > 0) { status = p.draw >= 1 ? 'Full pull: let go to shoot!' : `Pulling the bow ${Math.round(p.draw * 100)}%`; col = '#a3e635'; }
     else if (p.sprint) { status = `Sprinting · ${p.weapon.name}`; }
     c.font = '800 14px system-ui, sans-serif'; c.textAlign = 'right'; c.fillStyle = col;

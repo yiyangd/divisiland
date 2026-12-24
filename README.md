@@ -25,9 +25,11 @@ Run it: serve the folder (`python -m http.server 4182 --directory amc8-math-aren
    - **Practice after a wrong answer** (once per armory round): 3 of the easiest questions of that skill, one at a time, with the rule card still on screen. Only right answers count toward the 3, so guessing makes it longer. No clock and no credits. With real AMC problems on, the practice mixes easy questions from the chapter's skills.
    - Then a **new question like the one you missed** (same skill and level, 3 s of reading time), worth 20 credits. Missing that one too shows the answer and moves on with 0. A real AMC step can't be remade, so it moves on after the practice.
    - Each first-try step also pre-charges your finisher (+12%).
-4. **Shop:** weapons stay yours for the match and go on your **hotbar** (switch with 1–9, then 0, - and = for slots 10–12, or the mouse wheel).
+4. **Shop:** weapons stay yours for the match and go on your **hotbar** (switch with 1–9, then 0, - and = and `[ ] \ ;` for slots 10–16, or the mouse wheel).
    - Starter Staff (free), Fraction Blades 200, Ratio Bow 250 (hold to pull, 6–28 damage), Prime Spear 300, Pi Blaster 350, Dice Cannon 400 (roll × 3), Factor Shotgun 450, Square Hammer 450, Ratio Railgun 550.
    - Top tier: Golden Ratio Sword 700, Prime Minigun 750, Exponent Rocket Launcher 800 (38 blast damage).
+   - Legendary guns: Infinity Laser 1000 (4 damage every 0.08 s, no spread), Zero Freeze Ray 1200 (18 damage, half speed for 1.6 s), Factorial Fireworks 1500 (3 rockets, 26 blast each), Black Hole Cannon 2000 (pulls the rival in from 260 away, 75 blast; a dash breaks the pull). Rivals don't buy these, but Polly can copy them.
+   - **Tiki Tiki Totem** 1000 (both game modes, one at a time): when you are knocked out you come back with half health and can't be hit for 1.2 s. Kept until it saves you. It is used before any prize extra lives, and doesn't count as health when time runs out.
    - Shield 80 (one round). **Golden Pie** 120 (max 3): press R to eat (1.1 s); heals 40 and adds 20 gold health.
 5. **Fight (first person):** click the arena to capture the mouse. 200 health (10 hearts), 60 s, first to 3 round wins.
    - Controls: mouse look · WASD · Space jump · Shift or double-tap W sprint · Q dash (you can't be hit while dashing) · click attack · F or right-click finisher · ←/→ also turn · Esc pause.

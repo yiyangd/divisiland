@@ -567,6 +567,27 @@
       add(rod(9, 64, std(0x3f6212, { metalness: 0.4, roughness: 0.5 })), 18);
       const tip = new T3.Mesh(new T3.ConeGeometry(8, 16, 12), std(0xfb923c)); tip.rotation.z = -Math.PI / 2; add(tip, 56);
       add(box(10, 14, 8, iron), 4, -10, 0);
+    } else if (id === 'laser') {                // Infinity Laser: white body, pink glass tube, a small infinity sign on top
+      add(box(34, 12, 11, std(0xf5f3ff, { metalness: 0.6, roughness: 0.25 })), 6); add(rod(3.4, 48, glow(0xff4fd8, 1.5)), 44);
+      for (const x of [26, 42, 58]) add(rod(5.6, 3, dark), x);
+      for (const s of [-1, 1]) { const r = new T3.Mesh(new T3.TorusGeometry(4, 1.2, 8, 20), glow(0xff4fd8, 1.2)); add(r, 6 + 4.6 * s, 11, 0); }
+    } else if (id === 'freeze') {               // Zero Freeze Ray: icy tank on a silver barrel, crystals at the tip
+      add(rod(5, 52, metal(0xe0f2fe, 0.25)), 26); add(box(22, 12, 12, std(0x0e7490, { metalness: 0.5, roughness: 0.35 })), -2);
+      add(new T3.Mesh(new T3.SphereGeometry(8, 16, 12), glow(0x67e8f9, 0.9)), 4, 12, 0);
+      for (let i = 0; i < 5; i++) {
+        const a = i / 5 * Math.PI * 2, k = new T3.Mesh(new T3.ConeGeometry(2.6, 16, 5), glow(0xa5f3fc, 0.7));
+        k.rotation.z = -Math.PI / 2; add(k, 56, Math.cos(a) * 5.5, Math.sin(a) * 5.5);
+      }
+    } else if (id === 'firework') {             // Factorial Fireworks: three bright tubes
+      [[0xef4444, 6, 0], [0xfacc15, -4, 6.5], [0x3b82f6, -4, -6.5]].forEach(([col, y, z]) => {
+        add(rod(5.6, 58, std(col, { roughness: 0.45 })), 24, y, z); add(rod(6.2, 4, std(0xffffff)), 50, y, z);
+      });
+      add(box(14, 18, 20, dark), 0);
+    } else if (id === 'blackhole') {            // Black Hole Cannon: a dark ball inside glowing purple rings
+      add(box(34, 16, 16, dark), 0);
+      for (const s of [-1, 1]) { add(box(44, 4, 4, metal(0x6b21a8, 0.3)), 34, 0, 13 * s); add(box(44, 4, 4, metal(0x6b21a8, 0.3)), 34, 13 * s, 0); }
+      add(new T3.Mesh(new T3.SphereGeometry(8, 18, 14), flat(0x05010d)), 38);
+      for (const x of [26, 38, 50]) { const r = new T3.Mesh(new T3.TorusGeometry(11.5, 1.5, 8, 28), glow(0xa855f7, 1.5)); r.rotation.y = Math.PI / 2; add(r, x); }
     } else if (id === 'mace') {                 // Gravity Mace: short handle, heavy spiked head with a purple glow
       add(rod(3, 54, wood), 20);
       add(box(22, 22, 22, metal(0x52525b, 0.3)), 52);
@@ -603,7 +624,7 @@
     if (id === 'blades') return [[0, 0, 16], [0, 0, -16]];
     if (id === 'yara') return [[-2, -4, 15], [-2, -4, -15]];
     if (id === 'bow') return [[7 - (draw || 0) * 16, 0, 1], [8, 0, -1]];
-    if (['shotgun', 'railgun', 'cannon', 'pi', 'minigun', 'rocket', 'poogun'].includes(id)) return [[-4, -3, 3], [16, -4, -3]];
+    if (['shotgun', 'railgun', 'cannon', 'pi', 'minigun', 'rocket', 'laser', 'freeze', 'firework', 'blackhole', 'poogun'].includes(id)) return [[-4, -3, 3], [16, -4, -3]];
     return [[-3, 0, 2.5], [9, 0, -2.5]];
   }
 
@@ -956,6 +977,17 @@
       const b = new T3.Mesh(new T3.CylinderGeometry(5, 5, 30, 10), metal(0xe5e7eb, 0.3)); b.rotation.z = -Math.PI / 2; g.add(b);
       const t = new T3.Mesh(new T3.ConeGeometry(5, 12, 10), std(0xef4444)); t.rotation.z = -Math.PI / 2; t.position.x = 21; g.add(t);
       const fire = new T3.Mesh(new T3.SphereGeometry(7, 10, 8), flat(0xfb923c, 0.85)); fire.position.x = -18; g.add(fire);
+    } else if (p.kind === 'laser') {
+      const b = new T3.Mesh(new T3.CylinderGeometry(1.8, 1.8, 120, 6), flat(0xff4fd8)); b.rotation.z = -Math.PI / 2; g.add(b);
+    } else if (p.kind === 'ice') {              // an ice shard in a cold haze
+      const s = new T3.Mesh(new T3.OctahedronGeometry(6), flat(0xe0f7ff)); s.scale.x = 2.2; g.add(s);
+      g.add(new T3.Mesh(new T3.SphereGeometry(10, 12, 8), flat(0x67e8f9, 0.35)));
+    } else if (p.kind === 'firework') {
+      const b = new T3.Mesh(new T3.CylinderGeometry(4, 4, 24, 10), flat([0xf87171, 0xfde047, 0x60a5fa][Math.floor(p.spin / 2) % 3])); b.rotation.z = -Math.PI / 2; g.add(b);
+      const fire = new T3.Mesh(new T3.SphereGeometry(6, 10, 8), flat(0xfff7ed, 0.85)); fire.position.x = -15; g.add(fire);
+    } else if (p.kind === 'hole') {             // a black ball with spinning purple rings
+      g.add(new T3.Mesh(new T3.SphereGeometry(16, 20, 14), flat(0x05010d)));
+      for (const [r, col] of [[24, 0xa855f7], [31, 0xe879f9]]) { const m = new T3.Mesh(new T3.TorusGeometry(r, 1.8, 8, 36), flat(col, 0.85)); m.rotation.x = Math.PI / 2 - 0.35; g.add(m); }
     } else if (p.kind === 'poo') {              // a little poo swirl
       const P = pooParts();
       const b = new T3.Mesh(P.ball, P.mat); b.scale.set(1.15, 0.8, 1.15); g.add(b);
@@ -983,6 +1015,7 @@
       m.position.set(p.x, p.h != null ? p.h : CHEST, p.y);
       if (p.kind === 'gust') m.rotation.set(p.spin, p.spin * 1.3, 0);
       else if (p.kind === 'die') m.rotation.set(p.spin, p.spin * 0.7, 0);
+      else if (p.kind === 'hole') m.rotation.set(Math.sin(p.spin * 0.2) * 0.5, p.spin * 0.3, Math.cos(p.spin * 0.2) * 0.4);
       else if (p.kind === 'poo') m.rotation.set(Math.sin(p.spin) * 0.35, p.spin, 0);
       else if (p.kind === 'bomb') {               // blinks faster as the fuse burns down; the ring shows the blast
         const left = Math.max(0, p.life / (p.fuse || 1)), on = Math.sin((1 - left) * (10 + 40 * (1 - left))) > 0;
