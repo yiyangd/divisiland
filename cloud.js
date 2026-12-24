@@ -1,6 +1,9 @@
 /* Divisland online accounts: log in with a username and password, and the player's save follows them to any computer.
  * Load last. Does nothing until online-config.js has a Supabase project (the database is online/schema.sql).
  *
+ * Everyone needs an account to play: while nobody is logged in, the login screen covers the game (see gate()).
+ * Someone who is already logged in can keep playing without internet.
+ *
  * How it fits with db.js: an account is linked to one player on this device, and the game always plays from the
  * local copy, so it keeps working offline. Changes are sent a moment after they happen. Every save online has a
  * version number: when another device has saved in between, the two saves are combined (see merge()).
@@ -104,7 +107,7 @@
   let state = 'idle', busy = null, again = false, timer = 0;
   const inLobby = () => G.mode() === 'lobby';
   const signedIn = (id = DB.current()) => { const a = DB.auth(id); return !!(DB.acct(id) && a && !a.expired); };
-  function setState(s) { state = s; renderButton(); }
+  function setState(s) { state = s; renderButton(); if (s === 'login' && inLobby()) gate(); }   // never in the middle of a match
 
   function sync() {
     if (busy) { again = true; return busy; }
@@ -162,6 +165,7 @@
   let ticks = 0;
   setInterval(() => {
     ticks++;
+    if (!signedIn() && inLobby()) gate();
     if (!signedIn() || busy) return;
     if (state === 'waiting' && inLobby()) sync();
     else if (state === 'offline' && ticks % 6 === 0 && !document.hidden) soon(0);   // try again every 30 s
@@ -170,7 +174,7 @@
   // ------------------------------------------------------------------ accounts
   const NAME = /^[A-Za-z0-9_]{3,16}$/;
   function explain(e, signup) {
-    if (e instanceof NetError) return 'Could not reach the online accounts. Check your internet and try again. You can still play on this device.';
+    if (e instanceof NetError) return 'Could not reach the online accounts. Check your internet and try again.';
     if (/already|exists/i.test(e.code + e.message)) return 'That username is taken. Try another one.';
     if (/not_confirmed|not confirmed/i.test(e.code + e.message)) return 'Accounts are not fully set up yet ("Confirm email" is still on in Supabase).';
     if (/weak_password/i.test(e.code) || (signup && /password/i.test(e.message))) return 'That password is too easy to guess. Make it longer.';
@@ -181,6 +185,10 @@
     return 'That did not work. Try again in a moment.';
   }
   const signInCall = (name, password) => call('/auth/v1/token?grant_type=password', { method: 'POST', body: { email: name.toLowerCase() + MAIL, password } });
+
+  // A player nobody has used yet: every computer that is new to the game starts with one.
+  const unused = p => !p.account && !p.coins && !p.matches && ['Player', 'Guest'].includes(p.name)
+    && Object.keys(DB.snapshot(p.id)).every(k => ['beatenHard', 'db.history', 'name', 'reward'].includes(k));
 
   // Puts the account on this device: links the current player to it (adopt), or adds it as a new player here.
   async function attach(r, username, adopt) {
@@ -205,10 +213,9 @@
       }
     }
     keep(id, r);
-    // a computer that was new to the game has one blank player: don't leave it in the list next to the account
-    const was = DB.player();
+    if (!DB.auth(id)) { const e = new Error('no storage'); e.friendly = 'This browser does not let the game save anything, so it can\'t keep you logged in. Try a normal (not private) window.'; throw e; }
     DB.switchTo(id);
-    if (was.id !== id && !was.account && !was.coins && !was.matches && ['Player', 'Guest'].includes(was.name) && Object.keys(DB.snapshot(was.id)).every(k => ['beatenHard', 'db.history', 'name', 'reward'].includes(k))) DB.remove(was.id);
+    for (const p of DB.players()) if (p.id !== id && unused(p)) DB.remove(p.id);      // don't leave blank players in the list next to the account
     try { sessionStorage.setItem('amc8arena.picked', '1'); } catch (e) { /* ignore */ }
     location.reload();
   }
@@ -220,13 +227,7 @@
     const a = DB.auth(id);
     if (a && !a.expired) call('/auth/v1/logout?scope=local', { method: 'POST', token: a.at }).catch(() => { /* the login below is forgotten anyway */ });
     DB.setAuth(id, null);
-    toUnlocked();
-    setTimeout(() => location.reload(), 150);
-  }
-  // A logged-out account can't stay the current player: go to someone who plays without an account.
-  function toUnlocked() {
-    const free = DB.players().find(p => !p.locked);
-    DB.switchTo(free ? free.id : DB.create('Guest'));
+    setTimeout(() => location.reload(), 150);        // the login screen opens
   }
 
   // ------------------------------------------------------------------ screens
@@ -235,6 +236,11 @@
   .ac-btn { padding: 7px 12px; }
   .ac-btn.warn { border-color: #a16207; color: #fde68a; }
   #ov-account { z-index: 8; }
+  #ov-account.gate { background: rgba(5, 8, 18, .93); }
+  .ac-here { display: grid; gap: 8px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .ac-here[hidden] { display: none; }
+  .ac-here .btn { text-align: left; }
+  .ac-here small { color: var(--muted); }
   .ac-form { display: grid; gap: 4px; margin-top: 12px; }
   .ac-form label.f { font-weight: 700; font-size: 14px; margin-top: 8px; }
   .ac-form input[type=password] { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); }
@@ -251,9 +257,9 @@
   document.body.insertAdjacentHTML('beforeend', `
   <section class="ov" id="ov-account" hidden aria-labelledby="ac-title">
     <div class="card" style="width:min(460px,100%)">
-      <div class="row between"><h2 id="ac-title">Online account</h2><button type="button" class="btn" data-ac="close">Close</button></div>
+      <div class="row between"><h2 id="ac-title">Online account</h2><button type="button" class="btn" data-ac="close" id="ac-close">Close</button></div>
       <div id="ac-out">
-        <p class="muted" style="margin:6px 0 0">Log in to keep your coins, skins, prizes and history on any computer, and to be on the online leaderboard.</p>
+        <p class="muted" id="ac-intro" style="margin:6px 0 0"></p>
         <div class="ac-tabs" role="group" aria-label="Log in or create an account">
           <button type="button" class="btn" data-ac="tab-login">Log in</button>
           <button type="button" class="btn" data-ac="tab-signup">Create account</button>
@@ -271,7 +277,8 @@
           <button type="submit" class="btn primary big" id="ac-go"></button>
           <div class="tip" id="ac-forgot">Forgot your password? Ask the person who runs this game to set a new one.</div>
         </form>
-        <div id="ac-lost" style="margin-top:14px"><button type="button" class="btn" data-ac="unlink">Keep playing without this account</button></div>
+        <div id="ac-lost" style="margin-top:14px"><button type="button" class="btn" data-ac="unlink">I can't log in: put this game into a new account</button></div>
+        <div class="ac-here" id="ac-here" hidden></div>
       </div>
       <div id="ac-in" hidden>
         <p style="margin:10px 0 0">Logged in as <b id="ac-user"></b></p>
@@ -300,7 +307,7 @@
     idle: ['', ''], saving: ['saving…', 'Saving online…'], saved: ['saved', 'Everything is saved online.'],
     waiting: ['saved elsewhere', 'You also played on another computer. Both games are combined when you are back in the lobby.'],
     offline: ['not online', 'No connection right now. Keep playing: it is saved on this device and goes online later.'],
-    login: ['log in again', 'Please log in again. Until then your game is saved on this device only.'],
+    login: ['log in again', 'Please log in again. Your game is safe on this device.'],
     full: ['browser full', 'This browser has no space left, so the newer online save could not be loaded.'],
   };
   function renderButton() {
@@ -313,9 +320,14 @@
   }
 
   let tab = 'login', opener = null;
+  let gated = false, adding = false;               // gated: nobody is logged in; adding: someone is, and another player logs in too
   const say = (text, kind) => { const m = $('ac-msg'); m.textContent = text || ''; m.className = 'ac-msg' + (kind ? ' ' + kind : ''); };
   function renderAccount() {
-    const a = DB.acct(), inside = !!a && signedIn(), p = DB.player(), signup = tab === 'signup';
+    const a = DB.acct(), inside = !!a && signedIn() && !adding, p = DB.player(), signup = tab === 'signup';
+    $('ac-title').textContent = gated ? 'Log in to play' : adding ? 'Add another player' : 'Online account';
+    $('ac-intro').textContent = gated ? 'Everyone who plays Divisland needs an account. It keeps your coins, skins, prizes and history on any computer.'
+      : 'Each player has their own account. After this, switch between players with the player button in the lobby.';
+    $('ac-close').hidden = gated;
     $('ac-in').hidden = !inside; $('ac-out').hidden = inside;
     if (inside) { $('ac-user').textContent = a.username; $('ac-manage-name').value = a.username; }
     for (const el of document.querySelectorAll('#ac-out [data-signup]')) el.hidden = !signup;
@@ -323,12 +335,39 @@
     $('ac-adopt-row').style.display = signup && has ? '' : 'none';
     $('ac-adopt-text').innerHTML = `Put <b>${esc(p.name)}</b>'s game into this account: ● ${p.coins} coins, skins, prizes and ${p.matches} match${p.matches === 1 ? '' : 'es'}. (Off = start from zero.)`;
     $('ac-forgot').hidden = signup;
-    $('ac-lost').hidden = !a || inside;            // the login ran out, or the account was deleted on another computer
+    const login = DB.auth();
+    $('ac-lost').hidden = !(gated && a && login && login.expired);   // the login ran out, maybe because the account was deleted (not after a normal log out: that would open someone's game without their password)
+    renderHere();
     $('ac-pass').autocomplete = signup ? 'new-password' : 'current-password';
     $('ac-go').textContent = signup ? 'Create account' : 'Log in';
     for (const t of ['login', 'signup']) document.querySelector(`[data-ac="tab-${t}"]`).setAttribute('aria-pressed', String(t === tab));
     renderButton();
   }
+  // The login screen also lists the other players on this computer, so siblings can switch and older games can get an account.
+  function renderHere() {
+    const list = gated ? DB.players().filter(p => !p.current && !unused(p)) : [], el = $('ac-here');
+    el.hidden = !list.length;
+    el.innerHTML = '<b>Already played on this computer?</b>' + list.map(p => `<button type="button" class="btn" data-ac="here" data-id="${esc(p.id)}">${
+      signedIn(p.id) ? `☁ ${esc(p.account)} <small>· play` : p.account ? `🔒 ${esc(p.account)} <small>· type the password` : `${esc(p.name)} <small>· ● ${p.coins} coins · make an account for this game`}</small></button>`).join('');
+  }
+  function pickHere(id) {
+    const p = DB.player(id);
+    if (p.account && !signedIn(id)) { tab = 'login'; say(''); renderAccount(); $('ac-name').value = p.account; $('ac-pass').value = ''; $('ac-pass').focus(); return; }
+    try { sessionStorage.setItem('amc8arena.picked', '1'); } catch (e) { /* ignore */ }
+    if (DB.switchTo(id)) location.reload();        // logged in: the game starts; no account yet: this screen comes back for that game
+  }
+  // Nobody is logged in: cover the game with the login screen until someone is. Logging in reloads the page.
+  function gate() {
+    if (gated) return;
+    gated = true; adding = false;
+    for (const el of document.querySelectorAll('.ov')) if (el.id !== 'ov-account') el.inert = true;
+    for (const id of ['ov-players', 'ov-profile']) if ($(id)) $(id).hidden = true;
+    $('ov-account').classList.add('gate');
+    const a = DB.acct(), anyone = DB.players().some(p => p.account);
+    openAccount(a || (anyone && unused(DB.player())) ? 'login' : 'signup', a ? a.username : '');
+  }
+  function mayPlay() { if (signedIn()) return true; gate(); return false; }
+
   function openAccount(which, name) {
     opener = document.activeElement;
     tab = which || 'login';
@@ -339,7 +378,7 @@
     $('ov-account').hidden = false;
     ($('ac-out').hidden ? document.querySelector('#ov-account [data-ac="close"]') : name ? $('ac-pass') : $('ac-name')).focus();
   }
-  function closeAccount() { $('ov-account').hidden = true; if (opener && document.contains(opener)) opener.focus(); }
+  function closeAccount() { if (gated) return; adding = false; $('ov-account').hidden = true; if (opener && document.contains(opener)) opener.focus(); }
 
   let working = false;
   async function work(text, fn, signup) {
@@ -387,7 +426,7 @@
   function deleteAccount() {
     const id = DB.current(), a = DB.acct(id), old = $('ac-old').value;
     if (!old) { say('Type your current password above first.', 'bad'); $('ac-old').focus(); return; }
-    if (!confirm(`Delete the online account "${a.username}"? Its login, online save and leaderboard place are erased for good. The game on this device stays, without an account.`)) return;
+    if (!confirm(`Delete the online account "${a.username}"? Its login, online save and leaderboard place are erased for good. The game on this device stays, but it needs a new account before you can play it again.`)) return;
     work('Deleting the online account…', async () => {
       const r = await signInCall(a.username, old).catch(err => (err.status === 400 ? stopWith('The current password is wrong.') : Promise.reject(err)));
       keep(id, r);
@@ -399,7 +438,7 @@
 
   function unlink() {
     const id = DB.current(), a = DB.acct(id);
-    if (!a || !confirm(`Keep playing here without the online account "${a.username}"? This game stays on this device only. The online account is not deleted.`)) return;
+    if (!a || !confirm(`Take this game out of the account "${a.username}" and make a new account for it? The old account is not deleted.`)) return;
     DB.setAuth(id, null); DB.setAcct(id, null); DB.clean(id, DB.dirty(id));
     location.reload();
   }
@@ -408,7 +447,8 @@
     const b = e.target.closest('[data-ac]');
     if (!b) return;
     const act = b.dataset.ac;
-    if (act === 'open') openAccount(b.dataset.tab, !signedIn() && DB.acct() ? DB.acct().username : '');
+    if (act === 'here') pickHere(b.dataset.id);
+    else if (act === 'open') openAccount(b.dataset.tab, !signedIn() && DB.acct() ? DB.acct().username : '');
     else if (act === 'close') closeAccount();
     else if (act === 'tab-login' || act === 'tab-signup') { tab = act.slice(4); say(''); renderAccount(); $('ac-name').focus(); }
     else if (act === 'logout') work('Logging out…', logOut);
@@ -442,11 +482,16 @@
     }</tbody></table>` : '<div class="muted" style="font-size:14px">No matches yet. Win one to be first!</div>';
   }
 
-  window.DivisCloud = { openLogin: name => openAccount('login', name), sync, merge, state: () => state };
+  window.DivisCloud = {
+    openLogin(name) { adding = signedIn(); openAccount('login', name); },
+    addPlayer() { adding = signedIn(); openAccount('signup'); },
+    mayPlay, sync, merge, state: () => state,
+  };
+  window.addEventListener('storage', () => { if (gated && !working && signedIn()) location.reload(); });   // logged in from another tab
 
   // ------------------------------------------------------------------ start
-  if (DB.player().locked) { toUnlocked(); location.reload(); return; }
   renderButton();
+  if (!signedIn()) { gate(); return; }
   loadBoard();
   sync();
 })();
