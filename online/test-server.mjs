@@ -56,7 +56,7 @@ function api(req, url, body) {
     const next = { rev: s ? s.rev + 1 : 1, save: body.p_save };
     saves.set(uid, next);
     const h = Array.isArray(body.p_save['db.history']) ? body.p_save['db.history'] : [];
-    const best = h.filter(m => num(m.score) >= 1 && num(m.score) <= 5000).sort((a, b) => b.score - a.score)[0];
+    const best = h.filter(m => num(m.score) >= 1 && num(m.score) <= 10000).sort((a, b) => b.score - a.score)[0];
     if (best) leaders.set(uid, { username: user.username, score: best.score, acc: num(best.acc) || 0, avg: num(best.avg) || 0, rival: best.rivalName || '', sec: best.sec || '', diff: best.diff || '', wins: h.filter(m => m.won === true).length, matches: h.length });
     else leaders.delete(uid);
     return { status: 200, body: { ok: true, rev: next.rev } };

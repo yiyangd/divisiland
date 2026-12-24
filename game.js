@@ -1,7 +1,7 @@
 /* Divisland (AMC 8 math fighting game) — prototype.
  *
  * Match loop: Lobby (pick section, rival, skin) → for each round: Armory (one AMC 8 problem, step by step,
- * earns credits) → Shop (weapons / shield) → first-person Fight → next round. First to 3 round wins.
+ * earns credits) → Shop (weapons / shield) → first-person Fight → next round. First to 4 round wins.
  * Clash: when one fighter fires a finisher while the other's finisher is also charged, the fight freezes and
  * both race on the same question step. The rival is a computer opponent whose math is simulated from its profile.
  */
@@ -22,7 +22,7 @@
   const ULT_WIND = 0.5, ULT_R = 190, ULT_DMG = 40;
   const ULT_GAIN_DEAL = 1.3, ULT_GAIN_TAKE = 0.6;
   const CLASH_DMG = 45;
-  const ROUND_TIME = 60, WINS_NEEDED = 3, MAX_ROUNDS = 7;
+  const ROUND_TIME = 60, WINS_NEEDED = 4, MAX_ROUNDS = 9;
   // Reading time: the answers stay hidden while you read, and the answer clock only starts after that.
   const READ_FIRST = 10, READ_STEP = 3;   // seconds for a new question / for each later step
   const SHIELD_PRICE = 80, SHIELD_HP = 25;
@@ -594,7 +594,7 @@
 
   function takeProblem() {
     const m = S.match;
-    if (!m.real) {                                // one skill: rule card + 3 quick questions
+    if (!m.real) {                                // one skill: rule card + 5 quick questions
       const p = BASICS.makeSet(m.sec.id, m.diff, m.skillIdx);
       m.skillIdx = (m.skillIdx + 1) % BASICS.count(m.sec.id);
       store.set(m.skillKey, m.skillIdx);

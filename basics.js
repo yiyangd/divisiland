@@ -1,7 +1,7 @@
 /* Divisland — basic-skill questions for each AMC 8 book chapter (2026-12-02).
  *
  * Not contest problems: short questions that practise the rules and formulas the chapter is built on.
- * Every armory round = one skill: a rule card (the formula) + 3 quick questions, easy → a bit harder.
+ * Every armory round = one skill: a rule card (the formula) + 5 quick questions, easy → a bit harder.
  * Numbers are random each time but kept small (2026-12-09: times-table sized, squares only up to 12 × 12),
  * so a question takes seconds of thinking, not long arithmetic. Every wrong option is a common mistake and carries a hint.
  * Shape matches questions.js problems, so the game engine is unchanged:
@@ -674,7 +674,7 @@
   // =====================================================================
   // Building rounds
   // =====================================================================
-  const LV = { easy: [0, 0, 1], normal: [0, 1, 2], hard: [1, 2, 2] };
+  const LV = { easy: [0, 0, 0, 1, 1], normal: [0, 0, 1, 1, 2], hard: [1, 1, 2, 2, 2] };
   let counter = 0;
 
   function makeQuestion(skill, lv) {
@@ -689,13 +689,19 @@
     throw new Error('Could not build a question for ' + skill.key);
   }
 
-  // One armory round: a rule card + 3 questions of one skill, easy → a bit harder.
+  // One armory round: a rule card + 5 questions of one skill, easy → a bit harder.
   function makeSet(secId, diff, skillIndex) {
     const skills = SKILLS[secId] || SKILLS['1.1'];
     const skill = skills[((skillIndex % skills.length) + skills.length) % skills.length];
-    const lvs = LV[diff] || LV.normal;
+    const lvs = LV[diff] || LV.normal, seen = new Set();
+    const fresh = lv => {                       // no question twice in one round
+      let q;
+      for (let i = 0; i < 25; i++) { q = makeQuestion(skill, lv); if (!seen.has(qKey(q))) break; }
+      seen.add(qKey(q));
+      return q;
+    };
     return { id: `basic:${secId}:${skill.key}:${++counter}`, quiz: true, skillKey: skill.key, title: skill.title, stem: skill.rule,
-      steps: lvs.map(lv => makeQuestion(skill, lv)) };
+      steps: lvs.map(fresh) };
   }
   // One clash question: a single medium question from a random skill of the chapter.
   function makeClash(secId, diff) {

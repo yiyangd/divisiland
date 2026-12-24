@@ -8,11 +8,11 @@ Run it: serve the folder (`python -m http.server 4182 --directory amc8-math-aren
 
 1. **Lobby:** type a name, pick a **math section** (1.1, 1.2, 4.1, 4.2, 4.3), a **rival** (10 of them, ★ to ★★★★, see [Rivals](#rivals)), a **difficulty** and a skin.
 2. **Difficulty**
-   - **Easy:** rivals hit softer, react slower, aim worse and take 1.5× longer in clashes. Basic-skill questions use small numbers (levels easy, easy, medium).
-   - **Normal:** levels easy, medium, harder.
-   - **Hard:** rivals hit 25% harder, dodge and aim better and answer faster. Levels medium, harder, harder.
+   - **Easy:** rivals hit softer, react slower, aim worse and take 1.5× longer in clashes. Basic-skill questions use small numbers (levels easy × 3, medium × 2).
+   - **Normal:** levels easy × 2, medium × 2, harder.
+   - **Hard:** rivals hit 25% harder, dodge and aim better and answer faster. Levels medium × 2, harder × 3.
    - With **real AMC problems** switched on, Easy uses only short ones (≤ 95 characters), Normal ≤ 130, Hard all. They come shortest first.
-3. **Armory** (before every round), by default a **basic-skill round**: the skill's name, a rule card (the formula), then 3 quick A/B/C questions on it, getting a bit harder. Numbers are random every time and kept small enough to work out in your head (times-table sized; squares only up to 12 × 12 = 144, primes under 100, 3-digit divisibility checks). Every wrong option is a common mistake with a hint, and each answer shows a one-line worked solution. Rounds go through the chapter's skills in order and carry on in the next match.
+3. **Armory** (before every round), by default a **basic-skill round**: the skill's name, a rule card (the formula), then 5 quick A/B/C questions on it, getting a bit harder. Numbers are random every time and kept small enough to work out in your head (times-table sized; squares only up to 12 × 12 = 144, primes under 100, 3-digit divisibility checks). Every wrong option is a common mistake with a hint, and each answer shows a one-line worked solution. Rounds go through the chapter's skills in order and carry on in the next match.
    - 1.1: order of operations, making 100/1000, the distributive law, numbers near 100, 1 + 2 + … + n, plus-minus pairs.
    - 1.2: adding/subtracting, multiplying and dividing fractions, a fraction of a number, decimals/fractions/percents, comparing fractions.
    - 4.1: divisibility by 3 and 9, by 4 and 8, by 6 and 12, spotting primes, prime factorization, remainders from digit sums.
@@ -31,7 +31,7 @@ Run it: serve the folder (`python -m http.server 4182 --directory amc8-math-aren
    - Legendary guns: Infinity Laser 1000 (4 damage every 0.08 s, no spread), Zero Freeze Ray 1200 (18 damage, half speed for 1.6 s), Factorial Fireworks 1500 (3 rockets, 26 blast each), Black Hole Cannon 2000 (pulls the rival in from 260 away, 75 blast; a dash breaks the pull). Rivals don't buy these, but Polly can copy them.
    - **Tiki Tiki Totem** 1000 (both game modes, one at a time): when you are knocked out you come back with half health and can't be hit for 1.2 s. Kept until it saves you. It is used before any prize extra lives, and doesn't count as health when time runs out.
    - Shield 80 (one round). **Golden Pie** 120 (max 3): press R to eat (1.1 s); heals 40 and adds 20 gold health.
-5. **Fight (first person):** click the arena to capture the mouse. 200 health (10 hearts), 60 s, first to 3 round wins.
+5. **Fight (first person):** click the arena to capture the mouse. 200 health (10 hearts), 60 s, first to 4 round wins (at most 9 rounds).
    - Controls: mouse look · WASD · Space jump · Shift or double-tap W sprint · Q dash (you can't be hit while dashing) · click attack · F or right-click finisher · ←/→ also turn · Esc pause.
    - **Critical hits:** a melee hit while you're falling from a jump does 1.5× damage. A fully pulled bow shot is also a crit.
    - **Sprint hits:** a melee hit while sprinting knocks the rival 2.2× further. Sprint then breaks, so tap again.

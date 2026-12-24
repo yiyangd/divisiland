@@ -129,7 +129,7 @@ begin
   hist := case when jsonb_typeof(p_save -> 'db.history') = 'array' then p_save -> 'db.history' else '[]'::jsonb end;
   select count(*), count(*) filter (where h -> 'won' = 'true'::jsonb) into n_all, n_won from jsonb_array_elements(hist) h;
   select h into best from jsonb_array_elements(hist) h
-    where public.divis_num(h -> 'score') between 1 and 5000        -- a full match can't reach 5000
+    where public.divis_num(h -> 'score') between 1 and 10000       -- a full match (9 rounds x 5 questions) can't reach 10000
     order by public.divis_num(h -> 'score') desc, public.divis_num(h -> 'acc') desc nulls last limit 1;
   if best is null then
     delete from public.leaders where user_id = me;
